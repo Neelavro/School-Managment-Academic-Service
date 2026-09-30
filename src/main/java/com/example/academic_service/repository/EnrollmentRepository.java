@@ -51,8 +51,26 @@ AND (:endRoll IS NULL OR e.classRoll <= :endRoll)
             @Param("endRoll") Integer endRoll
     );
 
+    /** How many gender sections the class's active students are in (a shift position only exists when > 1). */
+    @Query("""
+SELECT COUNT(DISTINCT e.genderSection.id) FROM Enrollment e
+WHERE e.studentClass.id = :classId
+AND e.isActive = true
+AND (:academicYearId IS NULL OR e.academicYear.id = :academicYearId)
+""")
+    long countGenderSectionsInClass(@Param("classId") Integer classId, @Param("academicYearId") Integer academicYearId);
+
     List<Enrollment> findByAcademicYearIdAndIsActiveTrue(Integer academicYearId);
 
+    List<Enrollment> findByStudentClass_IdAndAcademicYear_IdAndIsActiveTrue(Integer classId, Integer academicYearId);
+
+    /**
+     * Used by Accounting → Invoice generation.
+     * Returns only active enrollments with both a class and academic year assigned.
+     * Optional filters: academic year, set of class ids.
+     * Pass classIdsEmpty=true and an empty (but non-null) list when no class filter is wanted —
+     * JPQL does not allow empty IN clauses, so we gate it with a boolean.
+     */
     @Query("""
         SELECT e FROM Enrollment e
         WHERE e.isActive = true
@@ -64,8 +82,6 @@ AND (:endRoll IS NULL OR e.classRoll <= :endRoll)
             @Param("academicYearId") Integer academicYearId,
             @Param("classIdsEmpty") boolean classIdsEmpty,
             @Param("classIds") List<Integer> classIds);
-
-    List<Enrollment> findByStudentClass_IdAndAcademicYear_IdAndIsActiveTrue(Integer classId, Integer academicYearId);
 
     @Query("""
 SELECT e FROM Enrollment e
