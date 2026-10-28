@@ -16,8 +16,13 @@ public interface ClassTeacherRepository extends JpaRepository<ClassTeacher, Long
 
     Optional<ClassTeacher> findByStaffIdAndAcademicYearId(Long staffId, Integer academicYearId);
 
+    /** Every register a teacher keeps in a year — used to keep it to one here (two would break findByStaffIdAndAcademicYearId). */
+    List<ClassTeacher> findAllByStaffIdAndAcademicYearId(Long staffId, Integer academicYearId);
+
     boolean existsBySectionIdAndAcademicYearId(Long sectionId, Integer academicYearId);
 
     /** A class-teacher for a class + gender section without sections (section null). */
     boolean existsByStudentClassIdAndGenderSectionIdAndSectionIsNullAndAcademicYearId(Integer classId, Integer genderSectionId, Integer academicYearId);
+
+    List<ClassTeacher> findAllByStudentClassIdAndGenderSectionIdAndSectionIsNullAndAcademicYearId(Integer classId, Integer genderSectionId, Integer academicYearId);
 }
