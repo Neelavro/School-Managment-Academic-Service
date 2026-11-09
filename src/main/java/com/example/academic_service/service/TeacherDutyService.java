@@ -27,6 +27,7 @@ public class TeacherDutyService {
     private final RoomRepository roomRepository;
     private final TeacherPeriodDutyRepository periodDutyRepository;
     private final TeacherExamDutyRepository examDutyRepository;
+    private final SubjectRepository subjectRepository;
 
     // ─── Teaching staff ────────────────────────────────────────────────────────
 
@@ -270,8 +271,12 @@ public class TeacherDutyService {
     }
 
     public boolean hasMarkAccess(Long staffId, Integer classId, Integer subjectId) {
-        return periodDutyRepository
-                .existsByStaff_IdAndClassRoutine_ClassEntity_IdAndClassRoutine_Subject_Id(staffId, classId, subjectId);
+        if (periodDutyRepository.existsByStaff_IdAndClassRoutine_ClassEntity_IdAndClassRoutine_Subject_Id(staffId, classId, subjectId))
+            return true;
+        // A teacher of a subject also enters its sub-subjects' marks.
+        Integer parentId = subjectId == null ? null : subjectRepository.findById(subjectId).map(Subject::getParentSubjectId).orElse(null);
+        return parentId != null && periodDutyRepository
+                .existsByStaff_IdAndClassRoutine_ClassEntity_IdAndClassRoutine_Subject_Id(staffId, classId, parentId);
     }
 
     // ─── Teacher self-service: upcoming exam duties ────────────────────────────
