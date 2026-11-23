@@ -40,6 +40,43 @@ public class AdmitCardPdfService {
     private final ExamRoutineRepository examRoutineRepository;
     private final IdCardPdfService idCardPdfService;
     private final SystemSettingsService systemSettingsService;
+    private final com.example.academic_service.repository.InvoiceRepository invoiceRepository;
+
+    /** Students left out of the last PDF built on this thread because their exam fee is unpaid. */
+    private static final ThreadLocal<List<String>> HELD_BACK = ThreadLocal.withInitial(ArrayList::new);
+
+    /** The held-back students of the PDF just built on this thread (and clears the list). */
+    public List<String> takeHeldBack() {
+        List<String> out = new ArrayList<>(HELD_BACK.get());
+        HELD_BACK.remove();
+        return out;
+    }
+
+    /**
+     * An unpaid exam fee for this routine holds back that student's admit card only (user, 2026-11-23).
+     * Refuses when it would leave nobody to print.
+     */
+    private void holdBackUnpaid(Integer routineId, Map<String, ?> studentDataMap, Map<String, EnrollmentResponseDto> enrollmentMap) {
+        HELD_BACK.remove();
+        if (routineId == null || studentDataMap.isEmpty()) return;
+        Set<String> unpaid = new HashSet<>(invoiceRepository.findStudentsWithUnpaidExamFee(routineId));
+        if (unpaid.isEmpty()) return;
+        List<String> held = new ArrayList<>();
+        studentDataMap.keySet().removeIf(sid -> {
+            if (!unpaid.contains(sid)) return false;
+            EnrollmentResponseDto e = enrollmentMap.get(sid);
+            String name = e != null && e.getNameEnglish() != null ? e.getNameEnglish() : null;
+            held.add(name != null ? name + " (" + sid + ")" : sid);
+            return true;
+        });
+        if (held.isEmpty()) return;
+        if (studentDataMap.isEmpty()) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
+                    (held.size() == 1 ? "This student hasn't" : "All " + held.size() + " students haven't")
+                            + " paid the exam fee, so there are no admit cards to print.");
+        }
+        HELD_BACK.set(held);
+    }
 
     private static final String IMAGE_FOLDER = "/var/www/student-service-images/";
 
@@ -130,6 +167,7 @@ public class AdmitCardPdfService {
         String heading        = settings.getHeading();
         String logoBase64     = resolveBase64(settings.getLogoUrl());
         String signatureBase64 = resolveBase64(settings.getSignatureUrl());
+        holdBackUnpaid(routineId, studentDataMap, enrollmentMap);
         String html = buildHtml(routine, studentDataMap, enrollmentMap, heading, logoBase64, signatureBase64);
 
         try (Playwright playwright = Playwright.create()) {
@@ -240,6 +278,7 @@ public class AdmitCardPdfService {
         String heading         = settings.getHeading();
         String logoBase64      = resolveBase64(settings.getLogoUrl());
         String signatureBase64 = resolveBase64(settings.getSignatureUrl());
+        holdBackUnpaid(routineId, studentDataMap, enrollmentMap);
         String html = buildHtmlBySection(routine, studentDataMap, enrollmentMap, heading, logoBase64, signatureBase64, true);
 
         try (Playwright playwright = Playwright.create()) {
@@ -335,6 +374,7 @@ public class AdmitCardPdfService {
         String heading         = settings.getHeading();
         String logoBase64      = resolveBase64(settings.getLogoUrl());
         String signatureBase64 = resolveBase64(settings.getSignatureUrl());
+        holdBackUnpaid(routineId, studentDataMap, enrollmentMap);
         String html = buildHtmlBySection(routine, studentDataMap, enrollmentMap, heading, logoBase64, signatureBase64, false);
 
         try (Playwright playwright = Playwright.create()) {

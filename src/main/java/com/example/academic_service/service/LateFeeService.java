@@ -73,18 +73,93 @@ public class LateFeeService {
         return out;
     }
 
-    /** Adds the late fee to every overdue, unpaid monthly fee that doesn't have it yet. */
+    /** Adds or grows the late fee on every overdue, unpaid slip. */
     public int applyAllOverdue() {
-        if (activeLateFee().isEmpty()) return 0;
         int added = 0;
-        for (Long id : invoiceRepo.findLateFeeCandidates(today())) {
+        if (activeLateFee().isPresent()) {
+            for (Long id : invoiceRepo.findLateFeeCandidates(today())) {
+                try {
+                    if (self.applyIfDue(id, "system:late-fee")) added++;
+                } catch (Exception ex) {
+                    log.warn("Late fee not added to invoice {}: {}", id, ex.getMessage());
+                }
+            }
+        }
+        for (Long id : invoiceRepo.findPackageLateFeeCandidates(today())) {
             try {
                 if (self.applyIfDue(id, "system:late-fee")) added++;
             } catch (Exception ex) {
-                log.warn("Late fee not added to invoice {}: {}", id, ex.getMessage());
+                log.warn("Late fee not updated on invoice {}: {}", id, ex.getMessage());
             }
         }
         return added;
+    }
+
+    /**
+     * How many late steps a slip is at: per DAY = days past the due date; per MONTH = 1 from the day
+     * after the due date, +1 each further month.
+     */
+    static long lateSteps(LocalDate due, LocalDate today, String unit) {
+        if (due == null || !due.isBefore(today)) return 0;
+        if ("DAY".equals(unit)) return java.time.temporal.ChronoUnit.DAYS.between(due, today);
+        if ("MONTH".equals(unit)) return java.time.temporal.ChronoUnit.MONTHS.between(due, today.minusDays(1)) + 1;
+        return 0;
+    }
+
+    /**
+     * Package late fee (2026-11-23): rate × steps late, recalculated while the slip is unpaid. Each rise
+     * is one more accrual (Dr AR / Cr the late fee category's ledger) and grows the slip's late fee line.
+     */
+    private boolean applyPackageLateFee(Invoice inv, String by) {
+        if (inv.getLateFeeRate() == null || inv.getLateFeeCategoryId() == null) return false;
+        long steps = lateSteps(inv.getDueDate(), today(), inv.getLateFeeUnit());
+        if (steps <= 0) return false;
+        BigDecimal target = inv.getLateFeeRate().multiply(BigDecimal.valueOf(steps));
+        BigDecimal current = inv.getLateFeeAmount() != null ? inv.getLateFeeAmount() : BigDecimal.ZERO;
+        BigDecimal delta = target.subtract(current);
+        if (delta.signum() <= 0) return false;
+        FeeCategory cat = categoryRepo.findById(inv.getLateFeeCategoryId()).orElse(null);
+        if (cat == null) return false;
+
+        AccountingSettings settings = settingsService.getRequiredForPosting();
+        InvoiceLine line = lineRepo.findByInvoiceId(inv.getId()).stream()
+                .filter(l -> l.getPackageId() == null && cat.getId().equals(l.getFeeCategoryId()))
+                .findFirst().orElse(null);
+        if (line == null) {
+            line = new InvoiceLine();
+            line.setInvoiceId(inv.getId());
+            line.setFeeCategoryId(cat.getId());
+            line.setFeeCategoryName(cat.getName());
+            line.setIncomeLedgerId(cat.getIncomeLedgerId());
+            line.setAmount(BigDecimal.ZERO);
+        }
+        line.setAmount(line.getAmount().add(delta));
+        lineRepo.save(line);
+
+        JournalEntryRequest j = new JournalEntryRequest();
+        j.setEntryDate(today());
+        j.setReferenceType(JournalReferenceType.INVOICE);
+        j.setReferenceId(inv.getId());
+        j.setDescription("Late fee — " + inv.getInvoiceNumber() + " — " + steps
+                + ("DAY".equals(inv.getLateFeeUnit()) ? (steps == 1 ? " day" : " days") : (steps == 1 ? " month" : " months"))
+                + " late");
+        JournalLineRequest dr = new JournalLineRequest();
+        dr.setAccountId(settings.getArAccountId());
+        dr.setDebit(delta);
+        dr.setDescription("Accounts Receivable — " + inv.getInvoiceNumber());
+        JournalLineRequest cr = new JournalLineRequest();
+        cr.setAccountId(cat.getIncomeLedgerId());
+        cr.setCredit(delta);
+        cr.setDescription("Late fee income — " + inv.getInvoiceNumber());
+        j.setLines(List.of(dr, cr));
+        JournalEntryResponse je = journalService.post(j, by);
+
+        inv.setTotalAmount(inv.getTotalAmount().add(delta));
+        inv.setLateFeeAmount(target);
+        inv.setLateFeeAppliedAt(LocalDateTime.now(ZONE));
+        inv.setLateFeeJournalEntryId(je.getId());
+        invoiceRepo.save(inv);
+        return true;
     }
 
     /** One invoice in its own transaction. True when a late fee was added. */
@@ -99,11 +174,15 @@ public class LateFeeService {
      */
     @Transactional
     public boolean applyIfDue(Invoice inv, String by) {
-        if (inv.getLateFeeAmount() != null) return false;
         if (inv.getStatus() != InvoiceStatus.PENDING && inv.getStatus() != InvoiceStatus.PARTIAL
                 && inv.getStatus() != InvoiceStatus.OVERDUE) return false;
         if (inv.getDueDate() == null || !inv.getDueDate().isBefore(today())) return false;
         if (inv.getTotalAmount().compareTo(inv.getPaidAmount()) <= 0) return false;
+        // Package slips: their own rule ("NONE" = never). Old slips (unit null): the old flat late fee.
+        if (inv.getLateFeeUnit() != null) {
+            return ("DAY".equals(inv.getLateFeeUnit()) || "MONTH".equals(inv.getLateFeeUnit())) && applyPackageLateFee(inv, by);
+        }
+        if (inv.getLateFeeAmount() != null) return false;
 
         FeeCategory cat = activeLateFee().orElse(null);
         if (cat == null) return false;

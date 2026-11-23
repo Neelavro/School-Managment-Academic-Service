@@ -15,5 +15,6 @@ public enum JournalReferenceType {
     MANUAL,             // Generic journal voucher
     ADJUSTMENT,         // Reversing entry posted to correct a prior entry
     PAYROLL,            // Payroll finalised: Dr salary/bonus expense / Cr Salary Payable
-    PAYROLL_PAYMENT     // Payslips paid: Dr Salary Payable / Cr Cash or Bank
+    PAYROLL_PAYMENT,    // Payslips paid: Dr Salary Payable / Cr Cash or Bank
+    OTHER_RECEIPT       // Money from someone who isn't a student: Dr Cash / Cr fee income
 }

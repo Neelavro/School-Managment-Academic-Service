@@ -45,6 +45,14 @@ public class InvoiceResponse {
     /** Late fee: the amount added (lateFeeApplied) or that will be added after the due date. Null = none. */
     private BigDecimal lateFeeAmount;
     private boolean lateFeeApplied;
+    /** MONTHLY / YEARLY / ONE_TIME / EXAM / EXTRA. */
+    private String billingType;
+    /** Shown instead of the month on non-monthly slips. */
+    private String title;
+    private Integer examRoutineId;
+    /** Package late fee rule: rate per DAY or MONTH after the due date. Null = no package late fee. */
+    private BigDecimal lateFeeRate;
+    private String lateFeeUnit;
 
     public static InvoiceResponse from(Invoice inv,
                                        String studentSystemId, String studentName, String className,
@@ -69,6 +77,13 @@ public class InvoiceResponse {
         r.createdAt = inv.getCreatedAt();
         r.lateFeeApplied = inv.getLateFeeAmount() != null;
         r.lateFeeAmount = inv.getLateFeeAmount();
+        r.billingType = inv.getBillingType() != null ? inv.getBillingType().name() : "MONTHLY";
+        r.title = inv.getTitle();
+        r.examRoutineId = inv.getExamRoutineId();
+        if (inv.getLateFeeRate() != null && inv.getLateFeeUnit() != null && !"NONE".equals(inv.getLateFeeUnit())) {
+            r.lateFeeRate = inv.getLateFeeRate();
+            r.lateFeeUnit = inv.getLateFeeUnit();
+        }
         return r;
     }
 
@@ -94,7 +109,8 @@ public class InvoiceResponse {
             r.fatherName = st.getFatherNameEnglish();
             r.contactPhone = firstNonBlank(st.getGuardianPhone(), st.getFatherPhone(), st.getMotherPhone());
         }
-        if (!r.lateFeeApplied && e != null && e.getStudentClass() != null && upcomingLateFeeByClass != null
+        // Old slips only (no package late fee rule): the old flat late fee per class.
+        if (inv.getLateFeeUnit() == null && !r.lateFeeApplied && e != null && e.getStudentClass() != null && upcomingLateFeeByClass != null
                 && inv.getStatus() != InvoiceStatus.CANCELLED) {
             r.lateFeeAmount = upcomingLateFeeByClass.get(e.getStudentClass().getId());
         }

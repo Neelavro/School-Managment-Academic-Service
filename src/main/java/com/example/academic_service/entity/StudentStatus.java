@@ -16,4 +16,8 @@ public class StudentStatus {
 
     @Column(name = "status_name", nullable = false, unique = true, length = 50)
     private String statusName;
+
+    /** Inactive statuses can't be picked for new students or fee packages (set in Institute Setup). */
+    @Column(name = "is_active", nullable = false)
+    private Boolean isActive = true;
 }

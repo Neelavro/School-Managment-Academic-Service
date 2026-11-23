@@ -115,6 +115,14 @@ public class InvoiceController {
                 service.cancel(id, reason, currentUser())));
     }
 
+    /** A single charge for one student (a fine, a one-off charge): its own slip, collected like any fee. */
+    @PostMapping("/extra")
+    @RequirePermission(submodule = Submodule.ACCOUNTS_INVOICES, action = "CREATE")
+    public ResponseEntity<ApiResponse<InvoiceResponse>> extra(@RequestBody InvoiceService.ExtraChargeRequest req) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(new ApiResponse<>("Charge added", service.createExtra(req, currentUser())));
+    }
+
     private String currentUser() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         return auth != null ? auth.getName() : "system";

@@ -37,6 +37,10 @@ public class InvoiceLine {
     @Column(name = "income_ledger_id", nullable = false)
     private Long incomeLedgerId;
 
+    /** The fee package this line came from (null: platform fee, late fee, extra charge, old slips). */
+    @Column(name = "package_id")
+    private Long packageId;
+
     @Column(name = "amount", nullable = false, precision = 15, scale = 2)
     private BigDecimal amount;
 }
