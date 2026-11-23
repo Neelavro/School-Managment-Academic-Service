@@ -10,4 +10,5 @@ import java.util.List;
 public interface InvoiceLineRepository extends JpaRepository<InvoiceLine, Long> {
     List<InvoiceLine> findByInvoiceId(Long invoiceId);
     List<InvoiceLine> findByInvoiceIdIn(List<Long> invoiceIds);
+    long countByPackageId(Long packageId);
 }

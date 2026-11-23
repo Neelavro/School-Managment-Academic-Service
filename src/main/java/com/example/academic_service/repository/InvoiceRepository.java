@@ -24,6 +24,7 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
     @Query("""
         SELECT i.id FROM Invoice i
         WHERE i.lateFeeAmount IS NULL
+          AND i.lateFeeUnit IS NULL
           AND i.dueDate < :today
           AND i.paidAmount < i.totalAmount
           AND i.status IN (com.example.academic_service.entity.InvoiceStatus.PENDING,
@@ -44,6 +45,7 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
     @Query("""
         SELECT i.enrollmentId FROM Invoice i
         WHERE i.billingPeriod = :period
+          AND i.billingType = com.example.academic_service.entity.FeeBillingType.MONTHLY
           AND i.enrollmentId IN :enrollmentIds
           AND i.status <> com.example.academic_service.entity.InvoiceStatus.CANCELLED
     """)
@@ -171,4 +173,68 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
 
     List<Invoice> findByEnrollmentIdInAndStatusIn(java.util.Collection<Long> enrollmentIds,
                                                   java.util.Collection<com.example.academic_service.entity.InvoiceStatus> statuses);
+
+    // ── Fee packages (2026-11-23) ─────────────────────────────────────────
+
+    /** Package slips past their due date, not fully paid, with a late fee rule. */
+    @Query("""
+        SELECT i.id FROM Invoice i
+        WHERE i.lateFeeRate IS NOT NULL
+          AND i.lateFeeUnit IN ('DAY', 'MONTH')
+          AND i.dueDate < :today
+          AND i.paidAmount < i.totalAmount
+          AND i.status IN (com.example.academic_service.entity.InvoiceStatus.PENDING,
+                           com.example.academic_service.entity.InvoiceStatus.PARTIAL,
+                           com.example.academic_service.entity.InvoiceStatus.OVERDUE)
+    """)
+    List<Long> findPackageLateFeeCandidates(@Param("today") LocalDate today);
+
+    /** Enrollments that already have a (not cancelled) slip of this type for this academic year. */
+    @Query("""
+        SELECT i.enrollmentId FROM Invoice i
+        WHERE i.billingType = :type
+          AND i.academicYearId = :academicYearId
+          AND i.enrollmentId IN :enrollmentIds
+          AND i.status <> com.example.academic_service.entity.InvoiceStatus.CANCELLED
+    """)
+    List<Long> findEnrollmentsBilledForYear(@Param("type") com.example.academic_service.entity.FeeBillingType type,
+                                            @Param("academicYearId") Integer academicYearId,
+                                            @Param("enrollmentIds") List<Long> enrollmentIds);
+
+    /** Enrollments that already have a (not cancelled) exam fee slip for this routine. */
+    @Query("""
+        SELECT i.enrollmentId FROM Invoice i
+        WHERE i.billingType = com.example.academic_service.entity.FeeBillingType.EXAM
+          AND i.examRoutineId = :routineId
+          AND i.enrollmentId IN :enrollmentIds
+          AND i.status <> com.example.academic_service.entity.InvoiceStatus.CANCELLED
+    """)
+    List<Long> findEnrollmentsBilledForExam(@Param("routineId") Integer routineId,
+                                            @Param("enrollmentIds") List<Long> enrollmentIds);
+
+    /** Students (not enrollments: a one-time fee is charged once ever) already billed this one-time package. */
+    @Query("""
+        SELECT DISTINCT e.student.id FROM Invoice i, Enrollment e
+        WHERE e.id = i.enrollmentId
+          AND i.billingType = com.example.academic_service.entity.FeeBillingType.ONE_TIME
+          AND i.packageId = :packageId
+          AND i.status <> com.example.academic_service.entity.InvoiceStatus.CANCELLED
+    """)
+    List<Long> findStudentsBilledOneTime(@Param("packageId") Long packageId);
+
+    /** Student ids with an exam fee for this routine still unpaid — their admit card is held back. */
+    @Query("""
+        SELECT DISTINCT e.studentSystemId FROM Invoice i, Enrollment e
+        WHERE e.id = i.enrollmentId
+          AND i.billingType = com.example.academic_service.entity.FeeBillingType.EXAM
+          AND i.examRoutineId = :routineId
+          AND i.paidAmount < i.totalAmount
+          AND i.status IN (com.example.academic_service.entity.InvoiceStatus.PENDING,
+                           com.example.academic_service.entity.InvoiceStatus.PARTIAL,
+                           com.example.academic_service.entity.InvoiceStatus.OVERDUE)
+    """)
+    List<String> findStudentsWithUnpaidExamFee(@Param("routineId") Integer routineId);
+
+    @Query("SELECT COUNT(i) FROM Invoice i WHERE i.packageId = :packageId")
+    long countByPackage(@Param("packageId") Long packageId);
 }

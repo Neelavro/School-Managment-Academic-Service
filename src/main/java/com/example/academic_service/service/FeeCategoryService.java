@@ -25,6 +25,7 @@ public class FeeCategoryService {
     private final FeeCategoryRepository repo;
     private final FeePricingRepository pricingRepo;
     private final ChartOfAccountRepository coaRepo;
+    private final com.example.academic_service.repository.FeePackageRepository packageRepo;
 
     public List<FeeCategoryResponse> getAll() {
         List<FeeCategory> all = repo.findAll();
@@ -122,7 +123,10 @@ public class FeeCategoryService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Cannot delete — pricing rows exist for this category. Remove them first.");
         }
-        // NOTE: once invoices reference this category, deletion should be blocked here too.
+        if (packageRepo.countUsingCategory(id) > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "“" + existing.getName() + "” is used in a fee package. Remove it from the package first, or make it inactive.");
+        }
         repo.delete(existing);
     }
 

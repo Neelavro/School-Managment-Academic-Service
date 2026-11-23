@@ -72,6 +72,39 @@ public class Invoice {
     @Column(name = "late_fee_journal_entry_id")
     private Long lateFeeJournalEntryId;
 
+    /** What the slip is for. Slips made before fee packages are MONTHLY. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "billing_type", nullable = false, length = 20)
+    private FeeBillingType billingType = FeeBillingType.MONTHLY;
+
+    /** Shown instead of the month on non-monthly slips (package name, "Yearly fees 2026", exam routine…). */
+    @Column(name = "title", length = 255)
+    private String title;
+
+    /** ONE_TIME: the package billed (a student is billed one package once). */
+    @Column(name = "package_id")
+    private Long packageId;
+
+    @Column(name = "exam_routine_id")
+    private Integer examRoutineId;
+
+    @Column(name = "academic_year_id")
+    private Integer academicYearId;
+
+    /**
+     * Package late fee: rate per DAY or MONTH after the due date, posted to lateFeeCategoryId.
+     * lateFeeUnit "NONE" = this slip never gets a late fee. lateFeeUnit null = an old slip, which keeps
+     * the old flat late fee (the category flagged is_late_fee).
+     */
+    @Column(name = "late_fee_rate", precision = 15, scale = 2)
+    private BigDecimal lateFeeRate;
+
+    @Column(name = "late_fee_unit", length = 10)
+    private String lateFeeUnit;
+
+    @Column(name = "late_fee_category_id")
+    private Long lateFeeCategoryId;
+
     @Column(name = "notes", columnDefinition = "TEXT")
     private String notes;
 

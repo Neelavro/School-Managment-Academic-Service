@@ -19,6 +19,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.util.Set;
 
 /**
  * Invoice lifecycle + monthly generation orchestrator.
@@ -50,6 +51,9 @@ public class InvoiceService {
     private final InvoiceGenerationProgressTracker progressTracker;
     private final PlatformFeeService platformFeeService;
     private final LateFeeService lateFeeService;
+    private final FeePackageRepository packageRepo;
+    private final FeePackageService feePackageService;
+    private final ExamRoutineRepository examRoutineRepo;
 
     /**
      * Self-injected lazy proxy so we can call our own @Transactional method
@@ -136,40 +140,61 @@ public class InvoiceService {
                     "Only a monthly fee with nothing paid can be cancelled");
         }
         String why = (reason != null && !reason.isBlank() ? ": " + reason : "");
-        if (inv.getJournalEntryId() != null) {
-            journalService.reverse(inv.getJournalEntryId(), "Monthly fee " + inv.getInvoiceNumber() + " cancelled" + why, user);
-        }
-        if (inv.getLateFeeJournalEntryId() != null) {
-            journalService.reverse(inv.getLateFeeJournalEntryId(),
-                    "Late fee on " + inv.getInvoiceNumber() + " cancelled" + why, user);
+        // Every accrual on this slip: the slip itself and each late fee posting (a daily or monthly late fee
+        // posts once per step). Already-reversed entries are left alone.
+        for (JournalEntryResponse je : journalService.findByReference(JournalReferenceType.INVOICE, inv.getId())) {
+            if (Boolean.TRUE.equals(je.getIsReversed())) continue;
+            String label = je.getId().equals(inv.getJournalEntryId()) ? "Fee " : "Late fee on ";
+            journalService.reverse(je.getId(), label + inv.getInvoiceNumber() + " cancelled" + why, user);
         }
         inv.setStatus(InvoiceStatus.CANCELLED);
         invoiceRepo.save(inv);
         return hydrate(inv);
     }
 
-    // ── Generate ──────────────────────────────────────────────────────────
+    // ── Generate (from fee packages, 2026-11-23) ──────────────────────────
+
+    /** A package as plain data, so generation can run on a background thread without a session. */
+    public record PkgLine(Long feeCategoryId, String name, Long incomeLedgerId, BigDecimal allClassesAmount,
+                          Map<Integer, BigDecimal> classPrices) {
+        BigDecimal amountFor(Integer classId) {
+            return allClassesAmount != null ? allClassesAmount : classPrices.get(classId);
+        }
+    }
+
+    public record PkgSnap(Long id, String name, Set<Integer> statusIds, List<PkgLine> lines,
+                          boolean lateFee, Long lateFeeCategoryId, BigDecimal lateFeeAmount, String lateFeeUnit,
+                          Integer paymentDay, LocalDate lastPaymentDate) {
+        boolean allStatuses() { return statusIds.isEmpty(); }
+    }
+
+    public record Plan(FeeBillingType type, LocalDate period, Integer academicYearId, String academicYearName,
+                       List<PkgSnap> packages, Integer routineId, String title, Long oneTimePackageId,
+                       List<Integer> classIds) {}
+
+    /** One line on a slip being created. */
+    public record LineSpec(Long feeCategoryId, String name, Long incomeLedgerId, BigDecimal amount, Long packageId) {}
+
+    /** Everything about one slip except the student. */
+    public record SlipDraft(FeeBillingType type, LocalDate period, String title, Long packageId, Integer routineId,
+                            Integer academicYearId, LocalDate issuedDate, LocalDate dueDate, List<LineSpec> lines,
+                            BigDecimal lateFeeRate, String lateFeeUnit, Long lateFeeCategoryId) {}
 
     /**
-     * Orchestrator — DELIBERATELY NOT @Transactional.
-     * Each invoice is created in its own REQUIRES_NEW transaction so a single
-     * failure does not roll back the whole batch.
-     */
-    /**
-     * Kick off invoice generation in a background thread and return a
-     * progress handle immediately. The frontend polls
-     * GET /api/accounting/invoices/generate/progress/{taskId}
-     * every ~500ms and renders a real progress bar based on processed/total.
+     * Kick off generation in a background thread and return a progress handle immediately.
+     * The request is checked first (on this thread), so a bad request is answered with a 400.
      */
     public InvoiceGenerationProgress generateAsync(InvoiceGenerationRequest req, String generatedBy) {
+        Plan plan = self.plan(req);
         InvoiceGenerationProgress task = progressTracker.start(0);
         final String taskId = task.getTaskId();
         Thread t = new Thread(() -> {
             try {
-                InvoiceGenerationResult result = generate(req, generatedBy, taskId);
+                InvoiceGenerationResult result = execute(plan, generatedBy, taskId);
                 progressTracker.complete(taskId, result);
             } catch (Exception ex) {
                 String msg = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
+                if (ex instanceof ResponseStatusException rse && rse.getReason() != null) msg = rse.getReason();
                 progressTracker.fail(taskId, msg);
             }
         }, "invoice-gen-" + taskId);
@@ -179,234 +204,351 @@ public class InvoiceService {
     }
 
     public InvoiceGenerationResult generate(InvoiceGenerationRequest req, String generatedBy) {
-        return generate(req, generatedBy, null);
+        return execute(self.plan(req), generatedBy, null);
     }
 
-    public InvoiceGenerationResult generate(InvoiceGenerationRequest req, String generatedBy, String taskId) {
-        if (req.getBillingPeriod() == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "billingPeriod is required");
+    /** Works out what to bill: the type, the packages, the period and the classes. */
+    @Transactional(readOnly = true)
+    public Plan plan(InvoiceGenerationRequest req) {
+        FeeBillingType type;
+        try {
+            type = req.getBillingType() == null || req.getBillingType().isBlank()
+                    ? FeeBillingType.MONTHLY : FeeBillingType.valueOf(req.getBillingType().trim().toUpperCase());
+        } catch (IllegalArgumentException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown fee type");
         }
-        LocalDate period = req.getBillingPeriod().withDayOfMonth(1);
+        AcademicYear year = academicYearRepo.findFirstByIsActiveTrue().orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.BAD_REQUEST, "There is no current academic year"));
+        List<Integer> classIds = req.getClassIds() != null ? new ArrayList<>(req.getClassIds()) : new ArrayList<>();
+        LocalDate thisMonth = LateFeeService.today().withDayOfMonth(1);
 
-        // Default academicYearId to the current active year when the caller
-        // didn't pass one. Generation should never silently span across years.
-        if (req.getAcademicYearId() == null) {
-            req.setAcademicYearId(
-                    academicYearRepo.findFirstByIsActiveTrue()
-                            .map(AcademicYear::getId)
-                            .orElse(null));
+        switch (type) {
+            case MONTHLY, YEARLY -> {
+                LocalDate period;
+                if (type == FeeBillingType.MONTHLY) {
+                    if (req.getBillingPeriod() == null) {
+                        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose the month");
+                    }
+                    period = req.getBillingPeriod().withDayOfMonth(1);
+                } else {
+                    period = thisMonth;
+                }
+                List<FeePackage> pkgs = packageRepo.findByAudienceAndBillingTypeAndIsActiveTrue(FeePackage.Audience.STUDENTS, type);
+                if (pkgs.isEmpty()) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "There are no active "
+                            + (type == FeeBillingType.MONTHLY ? "monthly" : "yearly")
+                            + " student packages. Create one under Fee Packages first.");
+                }
+                String title = type == FeeBillingType.YEARLY ? "Yearly fees " + year.getYearName() : null;
+                return new Plan(type, period, year.getId(), year.getYearName(), snapshot(pkgs), null, title, null, classIds);
+            }
+            case ONE_TIME, EXAM -> {
+                if (req.getPackageId() == null) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose the package");
+                }
+                FeePackage pkg = packageRepo.findById(req.getPackageId()).orElseThrow(() ->
+                        new ResponseStatusException(HttpStatus.NOT_FOUND, "Fee package not found"));
+                if (pkg.getAudience() != FeePackage.Audience.STUDENTS || pkg.getBillingType() != type) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "“" + pkg.getName() + "” isn't a "
+                            + (type == FeeBillingType.EXAM ? "student exam" : "student one-time") + " package");
+                }
+                if (!Boolean.TRUE.equals(pkg.getIsActive())) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "“" + pkg.getName() + "” is inactive");
+                }
+                if (type == FeeBillingType.ONE_TIME) {
+                    return new Plan(type, thisMonth, year.getId(), year.getYearName(), snapshot(List.of(pkg)), null,
+                            pkg.getName(), pkg.getId(), classIds);
+                }
+                ExamRoutine routine = examRoutineRepo.findById(pkg.getExamRoutineId()).orElseThrow(() ->
+                        new ResponseStatusException(HttpStatus.BAD_REQUEST, "The package's exam routine no longer exists"));
+                List<Integer> routineClasses = feePackageService.routineClassIds(routine.getId());
+                List<Integer> effective = classIds.isEmpty() ? routineClasses
+                        : classIds.stream().filter(routineClasses::contains).toList();
+                if (effective.isEmpty()) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "None of the chosen classes sit “" + routine.getTitle() + "”");
+                }
+                List<FeePackage> pkgs = packageRepo.findByBillingTypeAndExamRoutineIdAndIsActiveTrue(FeeBillingType.EXAM, routine.getId())
+                        .stream().filter(p -> p.getAudience() == FeePackage.Audience.STUDENTS).toList();
+                return new Plan(type, thisMonth, year.getId(), year.getYearName(), snapshot(pkgs), routine.getId(),
+                        "Exam fee — " + routine.getTitle(), null, new ArrayList<>(effective));
+            }
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown fee type");
         }
+    }
 
-        // Settings + AR account.
+    private List<PkgSnap> snapshot(List<FeePackage> pkgs) {
+        Map<Long, FeeCategory> cats = new HashMap<>();
+        feeCategoryRepo.findAll().forEach(c -> cats.put(c.getId(), c));
+        List<PkgSnap> out = new ArrayList<>();
+        for (FeePackage p : pkgs) {
+            List<PkgLine> lines = new ArrayList<>();
+            for (FeePackageLine l : p.getLines()) {
+                FeeCategory c = cats.get(l.getFeeCategoryId());
+                if (c == null) continue;
+                lines.add(new PkgLine(c.getId(), c.getName(), c.getIncomeLedgerId(), l.getAllClassesAmount(),
+                        new HashMap<>(l.getClassPrices())));
+            }
+            out.add(new PkgSnap(p.getId(), p.getName(), new HashSet<>(p.getStatusIds()), lines,
+                    Boolean.TRUE.equals(p.getLateFeeEnabled()) && p.getLateFeeCategoryId() != null && cats.containsKey(p.getLateFeeCategoryId()),
+                    p.getLateFeeCategoryId(), p.getLateFeeAmount(),
+                    p.getLateFeeUnit() != null ? p.getLateFeeUnit().name() : null,
+                    p.getPaymentDay(), p.getLastPaymentDate()));
+        }
+        return out;
+    }
+
+    private InvoiceGenerationResult execute(Plan plan, String generatedBy, String taskId) {
         AccountingSettings settings = settingsService.getRequiredForPosting();
         Long arAccountId = settings.getArAccountId();
         int dueDays = settings.getInvoiceDueDays() != null ? settings.getInvoiceDueDays() : 7;
-        String invoicePrefix = settings.getInvoiceNumberPrefix() != null
-                ? settings.getInvoiceNumberPrefix() : "FEE";
-        LocalDate issuedDate = LocalDate.now();
-        LocalDate dueDate = issuedDate.plusDays(dueDays);
+        String prefix = settings.getInvoiceNumberPrefix() != null ? settings.getInvoiceNumberPrefix() : "FEE";
+        LocalDate issuedDate = LateFeeService.today();
 
-        // Active monthly fees. One-time fees and the late fee are never billed here.
-        List<FeeCategory> activeCategories = feeCategoryRepo.findByIsActive(true).stream()
-                .filter(c -> Boolean.TRUE.equals(c.getIsRecurring()) && !Boolean.TRUE.equals(c.getIsLateFee()))
-                .toList();
-        if (activeCategories.isEmpty()) {
-            InvoiceGenerationResult empty = new InvoiceGenerationResult(period, 0, 0, 0, 0, new ArrayList<>());
-            empty.getWarnings().add("No active monthly fees (\"Charged every month\") — nothing to generate");
-            return empty;
+        InvoiceGenerationResult result = new InvoiceGenerationResult(plan.period(), 0, 0, 0, 0, new ArrayList<>());
+        if (plan.packages().isEmpty()) {
+            result.getWarnings().add("No active packages to bill");
+            return result;
         }
 
-        // Candidate enrollments — pushed to the DB.
-        List<Integer> classIds = req.getClassIds() != null ? req.getClassIds() : List.of();
-        boolean classIdsEmpty = classIds.isEmpty();
+        boolean noClassFilter = plan.classIds().isEmpty();
         List<Enrollment> candidates = enrollmentRepo.findInvoiceCandidates(
-                req.getAcademicYearId(),
-                classIdsEmpty,
-                classIdsEmpty ? List.of(-1) : classIds  // dummy non-empty list satisfies JPQL IN
-        );
-
+                plan.academicYearId(), noClassFilter, noClassFilter ? List.of(-1) : plan.classIds());
         if (candidates.isEmpty()) {
-            return new InvoiceGenerationResult(period, 0, 0, 0, 0,
-                    new ArrayList<>(List.of("No active enrollments matched")));
+            result.getWarnings().add("No active enrollments matched");
+            return result;
         }
 
-        // Skip enrollments that already have a NON-CANCELLED invoice for this period.
-        List<Long> candidateIds = candidates.stream().map(Enrollment::getId).toList();
-        Set<Long> alreadyInvoiced = new HashSet<>(
-                invoiceRepo.findEnrollmentsAlreadyInvoiced(period, candidateIds));
+        List<Long> ids = candidates.stream().map(Enrollment::getId).toList();
+        Set<Long> alreadyBilled = new HashSet<>();
+        Set<Long> billedStudents = new HashSet<>();
+        for (int i = 0; i < ids.size(); i += 1000) {
+            List<Long> chunk = ids.subList(i, Math.min(ids.size(), i + 1000));
+            switch (plan.type()) {
+                case MONTHLY -> alreadyBilled.addAll(invoiceRepo.findEnrollmentsAlreadyInvoiced(plan.period(), chunk));
+                case YEARLY -> alreadyBilled.addAll(invoiceRepo.findEnrollmentsBilledForYear(FeeBillingType.YEARLY, plan.academicYearId(), chunk));
+                case EXAM -> alreadyBilled.addAll(invoiceRepo.findEnrollmentsBilledForExam(plan.routineId(), chunk));
+                default -> { }
+            }
+        }
+        if (plan.type() == FeeBillingType.ONE_TIME) billedStudents.addAll(invoiceRepo.findStudentsBilledOneTime(plan.oneTimePackageId()));
 
-        // For async progress reporting: total = total candidates we'll iterate.
         if (taskId != null) progressTracker.setTotal(taskId, candidates.size());
+        boolean anyLimited = plan.packages().stream().anyMatch(p -> !p.allStatuses());
+        List<String> noStatus = new ArrayList<>();
 
-        // Preload pricing once.
-        Map<Long, Map<Integer, BigDecimal>> pricingByCategoryThenClass = new HashMap<>();
-        for (FeeCategory c : activeCategories) {
-            Map<Integer, BigDecimal> byClass = new HashMap<>();
-            for (FeePricing p : pricingRepo.findByFeeCategoryId(c.getId())) {
-                if (Boolean.TRUE.equals(p.getIsActive())) {
-                    byClass.put(p.getClassId(), p.getAmount());
-                }
-            }
-            pricingByCategoryThenClass.put(c.getId(), byClass);
-        }
-
-        InvoiceGenerationResult result = new InvoiceGenerationResult(period, 0, 0, 0, 0, new ArrayList<>());
-
-        for (Enrollment enrollment : candidates) {
-            // Wrap each enrollment in try/finally so the progress counter
-            // ticks even for already-invoiced (skipped) students.
-            if (alreadyInvoiced.contains(enrollment.getId())) {
-                result.setSkippedExisting(result.getSkippedExisting() + 1);
-                if (taskId != null) progressTracker.increment(taskId);
-                continue;
-            }
-
+        for (Enrollment e : candidates) {
             try {
-                // Goes through Spring proxy → REQUIRES_NEW tx for this single invoice.
-                CreateInvoiceOutcome outcome = self.createOneInvoiceTx(
-                        enrollment, period, arAccountId, invoicePrefix,
-                        issuedDate, dueDate, activeCategories,
-                        pricingByCategoryThenClass, generatedBy);
-                switch (outcome) {
-                    case CREATED -> result.setCreatedCount(result.getCreatedCount() + 1);
-                    case NO_FEES -> result.setSkippedNoFees(result.getSkippedNoFees() + 1);
+                Student st = e.getStudent();
+                if (alreadyBilled.contains(e.getId()) || (st != null && billedStudents.contains(st.getId()))) {
+                    result.setSkippedExisting(result.getSkippedExisting() + 1);
+                    continue;
                 }
+                Integer statusId = st != null && st.getStudentStatus() != null ? st.getStudentStatus().getId() : null;
+                if (anyLimited && statusId == null) noStatus.add(label(e));
+                SlipDraft draft = draftFor(plan, e, statusId, issuedDate, dueDays);
+                if (draft == null) {
+                    result.setSkippedNoFees(result.getSkippedNoFees() + 1);
+                    continue;
+                }
+                CreateInvoiceOutcome outcome = self.createOneInvoiceTx(e, draft, arAccountId, prefix, generatedBy);
+                if (outcome == CreateInvoiceOutcome.CREATED) result.setCreatedCount(result.getCreatedCount() + 1);
+                else result.setSkippedExisting(result.getSkippedExisting() + 1);
             } catch (Exception ex) {
                 result.setFailedCount(result.getFailedCount() + 1);
-                String studentLabel = enrollment.getStudent() != null
-                        ? (enrollment.getStudent().getNameEnglish() != null
-                            ? enrollment.getStudent().getNameEnglish()
-                            : enrollment.getStudentSystemId())
-                        : ("enrollment #" + enrollment.getId());
                 String msg = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
-                result.getWarnings().add("Failed for " + studentLabel + ": " + msg);
+                result.getWarnings().add("Failed for " + label(e) + ": " + msg);
             } finally {
                 if (taskId != null) progressTracker.increment(taskId);
             }
         }
 
+        if (!noStatus.isEmpty()) {
+            String names = String.join(", ", noStatus.subList(0, Math.min(noStatus.size(), 30)))
+                    + (noStatus.size() > 30 ? " and " + (noStatus.size() - 30) + " more" : "");
+            result.getWarnings().add(0, noStatus.size() + (noStatus.size() == 1 ? " student has" : " students have")
+                    + " no Student status, so packages limited to a status skipped them: " + names
+                    + ". Set their status and generate again.");
+        }
         return result;
     }
 
+    private static String label(Enrollment e) {
+        Student st = e.getStudent();
+        String name = st != null && st.getNameEnglish() != null ? st.getNameEnglish() : null;
+        String id = e.getStudentSystemId();
+        if (name != null && id != null) return name + " (" + id + ")";
+        return name != null ? name : id != null ? id : "enrollment #" + e.getId();
+    }
+
+    /** The slip one student gets from the plan, or null when no package charges them anything. */
+    private SlipDraft draftFor(Plan plan, Enrollment e, Integer statusId, LocalDate issuedDate, int dueDays) {
+        Integer classId = e.getStudentClass() != null ? e.getStudentClass().getId() : null;
+        if (classId == null) throw new IllegalStateException("Enrollment has no class assigned");
+
+        List<LineSpec> specs = new ArrayList<>();
+        List<PkgSnap> contributing = new ArrayList<>();
+        for (PkgSnap p : plan.packages()) {
+            if (!p.allStatuses() && (statusId == null || !p.statusIds().contains(statusId))) continue;
+            boolean added = false;
+            for (PkgLine l : p.lines()) {
+                BigDecimal amount = l.amountFor(classId);
+                if (amount == null || amount.signum() <= 0) continue;
+                specs.add(new LineSpec(l.feeCategoryId(), l.name(), l.incomeLedgerId(), amount, p.id()));
+                added = true;
+            }
+            if (added) contributing.add(p);
+        }
+        if (specs.isEmpty()) return null;
+
+        // Late fee: the highest rate among the student's packages; due = the earliest last date of payment.
+        PkgSnap late = contributing.stream().filter(PkgSnap::lateFee)
+                .max(Comparator.comparing(PkgSnap::lateFeeAmount)).orElse(null);
+        LocalDate due = null;
+        for (PkgSnap p : contributing) {
+            LocalDate d = null;
+            if (plan.type() == FeeBillingType.MONTHLY && p.lateFee() && p.paymentDay() != null) {
+                d = plan.period().withDayOfMonth(Math.min(p.paymentDay(), plan.period().lengthOfMonth()));
+            } else if (p.lastPaymentDate() != null && (p.lateFee() || plan.type() == FeeBillingType.EXAM)) {
+                d = p.lastPaymentDate();
+            }
+            if (d != null && (due == null || d.isBefore(due))) due = d;
+        }
+        if (due == null) due = issuedDate.plusDays(dueDays);
+        // Billing after the last date must not start a late fee straight away.
+        if (due.isBefore(issuedDate)) due = issuedDate;
+
+        return new SlipDraft(plan.type(), plan.period(), plan.title(), plan.oneTimePackageId(), plan.routineId(),
+                plan.academicYearId(), issuedDate, due, specs,
+                late != null ? late.lateFeeAmount() : null,
+                late != null ? late.lateFeeUnit() : "NONE",
+                late != null ? late.lateFeeCategoryId() : null);
+    }
+
+    // ── A single extra charge for one student (a fine, a one-off charge) ──
+
+    public record ExtraChargeRequest(Long enrollmentId, Long feeCategoryId, BigDecimal amount, String note) {}
+
+    public InvoiceResponse createExtra(ExtraChargeRequest req, String by) {
+        if (req == null || req.enrollmentId() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose the student");
+        if (req.feeCategoryId() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose the fee category");
+        if (req.amount() == null || req.amount().signum() <= 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter an amount above 0");
+        Enrollment e = enrollmentRepo.findById(req.enrollmentId()).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.NOT_FOUND, "Student enrollment not found"));
+        FeeCategory cat = feeCategoryRepo.findById(req.feeCategoryId()).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.NOT_FOUND, "Fee category not found"));
+        AccountingSettings settings = settingsService.getRequiredForPosting();
+        int dueDays = settings.getInvoiceDueDays() != null ? settings.getInvoiceDueDays() : 7;
+        String prefix = settings.getInvoiceNumberPrefix() != null ? settings.getInvoiceNumberPrefix() : "FEE";
+        LocalDate today = LateFeeService.today();
+        String note = req.note() != null && !req.note().isBlank() ? req.note().trim() : null;
+        SlipDraft draft = new SlipDraft(FeeBillingType.EXTRA, today.withDayOfMonth(1), cat.getName(), null, null,
+                e.getAcademicYear() != null ? e.getAcademicYear().getId() : null, today, today.plusDays(dueDays),
+                List.of(new LineSpec(cat.getId(), cat.getName(), cat.getIncomeLedgerId(), req.amount(), null)),
+                null, "NONE", null);
+        Long id = self.createExtraTx(e, draft, settings.getArAccountId(), prefix, by, note);
+        return getOne(id);
+    }
+
+    @Transactional
+    public Long createExtraTx(Enrollment e, SlipDraft draft, Long arAccountId, String prefix, String by, String note) {
+        Invoice inv = saveSlip(e, draft, arAccountId, prefix, by);
+        inv.setNotes(note);
+        invoiceRepo.save(inv);
+        return inv.getId();
+    }
+
     /**
-     * Creates a single invoice + lines + accrual journal entry.
-     * Runs in its OWN transaction. Throws on any failure — caller decides
-     * whether to abort the batch or just record a warning.
-     *
-     * MUST be public so the Spring proxy can intercept the call.
+     * Creates one slip + lines + accrual journal entry in its OWN transaction, after checking again
+     * that the student hasn't been billed meanwhile. MUST be public so the Spring proxy intercepts it.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public CreateInvoiceOutcome createOneInvoiceTx(
-            Enrollment enrollment,
-            LocalDate period,
-            Long arAccountId,
-            String invoicePrefix,
-            LocalDate issuedDate,
-            LocalDate dueDate,
-            List<FeeCategory> activeCategories,
-            Map<Long, Map<Integer, BigDecimal>> pricingByCategoryThenClass,
-            String generatedBy) {
+    public CreateInvoiceOutcome createOneInvoiceTx(Enrollment e, SlipDraft d, Long arAccountId, String prefix, String by) {
+        List<Long> one = List.of(e.getId());
+        boolean exists = switch (d.type()) {
+            case MONTHLY -> !invoiceRepo.findEnrollmentsAlreadyInvoiced(d.period(), one).isEmpty();
+            case YEARLY -> !invoiceRepo.findEnrollmentsBilledForYear(FeeBillingType.YEARLY, d.academicYearId(), one).isEmpty();
+            case EXAM -> !invoiceRepo.findEnrollmentsBilledForExam(d.routineId(), one).isEmpty();
+            case ONE_TIME -> e.getStudent() != null && invoiceRepo.findStudentsBilledOneTime(d.packageId()).contains(e.getStudent().getId());
+            default -> false;
+        };
+        if (exists) return CreateInvoiceOutcome.NO_FEES;
+        saveSlip(e, d, arAccountId, prefix, by);
+        return CreateInvoiceOutcome.CREATED;
+    }
 
-        // Re-check existence inside the tx — guards against concurrent batches.
-        if (invoiceRepo.findEnrollmentsAlreadyInvoiced(period, List.of(enrollment.getId()))
-                .contains(enrollment.getId())) {
-            return CreateInvoiceOutcome.NO_FEES; // treated as skipped; outer caller already counted skipped
+    private Invoice saveSlip(Enrollment e, SlipDraft d, Long arAccountId, String prefix, String by) {
+        List<LineSpec> specs = new ArrayList<>(d.lines());
+        BigDecimal total = specs.stream().map(LineSpec::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        // Edunix's per-enrollment platform fee rides on the monthly slip only (as before).
+        if (d.type() == FeeBillingType.MONTHLY) {
+            BigDecimal platformFeeRate = platformFeeService.getPerEnrollmentRate();
+            AccountingSettings acc = settingsService.getRequiredForPosting();
+            if (platformFeeRate.compareTo(BigDecimal.ZERO) > 0 && acc.getPlatformPayableAccountId() != null) {
+                specs.add(new LineSpec(null, "Platform Fee (Edunix)", acc.getPlatformPayableAccountId(), platformFeeRate, null));
+                total = total.add(platformFeeRate);
+            }
         }
 
-        Integer classId = enrollment.getStudentClass() != null
-                ? enrollment.getStudentClass().getId() : null;
-        if (classId == null) {
-            throw new IllegalStateException("Enrollment has no class assigned");
-        }
-
-        // Build line specs.
-        record LineSpec(Long feeCategoryId, String name, Long incomeLedgerId, BigDecimal amount) {}
-        List<LineSpec> specs = new ArrayList<>();
-        BigDecimal total = BigDecimal.ZERO;
-        for (FeeCategory cat : activeCategories) {
-            BigDecimal amount = pricingByCategoryThenClass.get(cat.getId()).get(classId);
-            if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) continue;
-            specs.add(new LineSpec(cat.getId(), cat.getName(), cat.getIncomeLedgerId(), amount));
-            total = total.add(amount);
-        }
-        if (specs.isEmpty()) {
-            return CreateInvoiceOutcome.NO_FEES;
-        }
-
-        // Auto-append the platform fee (Edunix's per-enrollment cut). Cached
-        // hourly so we don't hit platform_admin once per student per month.
-        // Lands as a separate line crediting Platform Payable so:
-        //   Dr AR           = student total incl. platform fee
-        //   Cr Income       = per-fee-category ledgers
-        //   Cr Platform Pay = platform fee
-        BigDecimal platformFeeRate = platformFeeService.getPerEnrollmentRate();
-        AccountingSettings accSettings = settingsService.getRequiredForPosting();
-        if (platformFeeRate.compareTo(BigDecimal.ZERO) > 0
-                && accSettings.getPlatformPayableAccountId() != null) {
-            specs.add(new LineSpec(null,
-                    "Platform Fee (Edunix)",
-                    accSettings.getPlatformPayableAccountId(),
-                    platformFeeRate));
-            total = total.add(platformFeeRate);
-        }
-
-        // Header.
         Invoice inv = new Invoice();
-        inv.setInvoiceNumber(nextInvoiceNumber(invoicePrefix, period));
-        inv.setEnrollmentId(enrollment.getId());
-        inv.setBillingPeriod(period);
-        inv.setIssuedDate(issuedDate);
-        inv.setDueDate(dueDate);
+        inv.setInvoiceNumber(nextInvoiceNumber(prefix, d.period()));
+        inv.setEnrollmentId(e.getId());
+        inv.setBillingPeriod(d.period());
+        inv.setBillingType(d.type());
+        inv.setTitle(d.title());
+        inv.setPackageId(d.packageId());
+        inv.setExamRoutineId(d.routineId());
+        inv.setAcademicYearId(d.academicYearId());
+        inv.setIssuedDate(d.issuedDate());
+        inv.setDueDate(d.dueDate());
         inv.setTotalAmount(total);
         inv.setPaidAmount(BigDecimal.ZERO);
         inv.setStatus(InvoiceStatus.PENDING);
-        Invoice savedInv = invoiceRepo.save(inv);
+        inv.setLateFeeRate(d.lateFeeRate());
+        inv.setLateFeeUnit(d.lateFeeUnit());
+        inv.setLateFeeCategoryId(d.lateFeeCategoryId());
+        Invoice saved = invoiceRepo.save(inv);
 
-        // Lines.
         for (LineSpec spec : specs) {
             InvoiceLine line = new InvoiceLine();
-            line.setInvoiceId(savedInv.getId());
+            line.setInvoiceId(saved.getId());
             line.setFeeCategoryId(spec.feeCategoryId());
             line.setFeeCategoryName(spec.name());
             line.setIncomeLedgerId(spec.incomeLedgerId());
             line.setAmount(spec.amount());
+            line.setPackageId(spec.packageId());
             lineRepo.save(line);
         }
 
-        // Accrual journal: Dr AR (total), Cr each unique income ledger (summed).
+        // Accrual journal: Dr AR (total), Cr each income ledger (summed).
+        String what = switch (d.type()) {
+            case MONTHLY -> "Monthly fee " + saved.getInvoiceNumber() + " — " + d.period().format(DateTimeFormatter.ofPattern("MMM yyyy"));
+            default -> (d.title() != null ? d.title() : "Fee") + " — " + saved.getInvoiceNumber();
+        };
         JournalEntryRequest jReq = new JournalEntryRequest();
-        jReq.setEntryDate(issuedDate);
-        jReq.setDescription("Monthly fee " + savedInv.getInvoiceNumber()
-                + " — enrollment " + enrollment.getId()
-                + " — " + period.format(DateTimeFormatter.ofPattern("MMM yyyy")));
+        jReq.setEntryDate(d.issuedDate());
+        jReq.setDescription(what + " — enrollment " + e.getId());
         jReq.setReferenceType(JournalReferenceType.INVOICE);
-        jReq.setReferenceId(savedInv.getId());
-
+        jReq.setReferenceId(saved.getId());
         List<JournalLineRequest> jLines = new ArrayList<>();
         JournalLineRequest dr = new JournalLineRequest();
         dr.setAccountId(arAccountId);
         dr.setDebit(total);
-        dr.setDescription("Accounts Receivable — " + savedInv.getInvoiceNumber());
+        dr.setDescription("Accounts Receivable — " + saved.getInvoiceNumber());
         jLines.add(dr);
-
-        Map<Long, BigDecimal> creditsByLedger = new HashMap<>();
-        for (LineSpec spec : specs) {
-            creditsByLedger.merge(spec.incomeLedgerId(), spec.amount(), BigDecimal::add);
-        }
-        for (Map.Entry<Long, BigDecimal> e : creditsByLedger.entrySet()) {
+        Map<Long, BigDecimal> credits = new LinkedHashMap<>();
+        for (LineSpec spec : specs) credits.merge(spec.incomeLedgerId(), spec.amount(), BigDecimal::add);
+        for (Map.Entry<Long, BigDecimal> c : credits.entrySet()) {
             JournalLineRequest cr = new JournalLineRequest();
-            cr.setAccountId(e.getKey());
-            cr.setCredit(e.getValue());
-            cr.setDescription("Fee income — " + savedInv.getInvoiceNumber());
+            cr.setAccountId(c.getKey());
+            cr.setCredit(c.getValue());
+            cr.setDescription("Fee income — " + saved.getInvoiceNumber());
             jLines.add(cr);
         }
         jReq.setLines(jLines);
-        JournalEntryResponse jeResp = journalService.post(jReq, generatedBy);
-
-        savedInv.setJournalEntryId(jeResp.getId());
-        invoiceRepo.save(savedInv);
-
-        return CreateInvoiceOutcome.CREATED;
+        JournalEntryResponse je = journalService.post(jReq, by);
+        saved.setJournalEntryId(je.getId());
+        return invoiceRepo.save(saved);
     }
 
     public enum CreateInvoiceOutcome { CREATED, NO_FEES }
