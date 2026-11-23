@@ -24,11 +24,27 @@ import java.util.Map;
 public class PublicAdmissionController {
 
     private final AdmissionApplicationService service;
+    private final com.example.academic_service.service.AdmissionFeeService feeService;
     private final JsonMapper objectMapper;
 
     @GetMapping("/options")
     public ResponseEntity<ApiResponse> options() {
         return ResponseEntity.ok(new ApiResponse("OK", service.formOptions()));
+    }
+
+    /** The online admission form fee per class and how to pay (bKash) - also for the school website. */
+    @GetMapping("/fee")
+    public ResponseEntity<ApiResponse> fee() {
+        return ResponseEntity.ok(new ApiResponse("OK", feeService.publicInfo()));
+    }
+
+    /** The bKash QR image set in Online Admissions, Payment settings. */
+    @GetMapping("/payment-qr")
+    public ResponseEntity<byte[]> paymentQr() {
+        byte[] bytes = feeService.qrBytes();
+        if (bytes == null) return ResponseEntity.notFound().build();
+        String type = bytes.length > 3 && (bytes[0] & 0xff) == 0x89 ? MediaType.IMAGE_PNG_VALUE : MediaType.IMAGE_JPEG_VALUE;
+        return ResponseEntity.ok().header("Content-Type", type).header("Cache-Control", "public, max-age=300").body(bytes);
     }
 
     @GetMapping("/logo")

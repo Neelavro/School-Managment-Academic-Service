@@ -29,7 +29,8 @@ import java.util.Set;
 @Setter
 public class FeePackage {
 
-    public enum Audience { STUDENTS, OTHERS }
+    /** ADMISSION = the online admission form fee (one active at a time; always ONE_TIME, no statuses, no late fee). */
+    public enum Audience { STUDENTS, OTHERS, ADMISSION }
 
     public enum LateFeeUnit { DAY, MONTH }
 

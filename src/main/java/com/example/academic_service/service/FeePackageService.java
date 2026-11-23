@@ -150,8 +150,10 @@ public class FeePackageService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A package named “" + name + "” already exists");
         }
 
-        FeePackage.Audience audience = parse(FeePackage.Audience.class, req.audience(), "Choose Students or Others");
-        FeeBillingType type = parse(FeeBillingType.class, req.billingType(), "Choose the package type");
+        FeePackage.Audience audience = parse(FeePackage.Audience.class, req.audience(), "Choose who pays");
+        // The online admission form fee is paid once, on the form.
+        FeeBillingType type = audience == FeePackage.Audience.ADMISSION ? FeeBillingType.ONE_TIME
+                : parse(FeeBillingType.class, req.billingType(), "Choose the package type");
         if (type == FeeBillingType.EXTRA) throw bad("Choose the package type");
         if (audience == FeePackage.Audience.OTHERS && type != FeeBillingType.MONTHLY && type != FeeBillingType.ONE_TIME) {
             throw bad("Packages for others are Monthly or One-time");
@@ -184,7 +186,7 @@ public class FeePackageService {
 
         // Student statuses.
         Set<Integer> statusIds = new HashSet<>(req.statusIds() == null ? List.of() : req.statusIds());
-        if (audience == FeePackage.Audience.OTHERS) statusIds.clear();
+        if (audience != FeePackage.Audience.STUDENTS) statusIds.clear();
         for (Integer sid : statusIds) {
             if (sid == null || !statusRepo.existsById(sid)) throw bad("A chosen Student status no longer exists");
         }
@@ -230,6 +232,7 @@ public class FeePackageService {
         // Late fee + last date of payment.
         boolean late = Boolean.TRUE.equals(req.lateFeeEnabled());
         if (late && audience == FeePackage.Audience.OTHERS) throw bad("Packages for others are paid on the spot, so they have no late fee");
+        if (late && audience == FeePackage.Audience.ADMISSION) throw bad("The admission form fee is paid on the form, so it has no late fee");
         Long lateCat = null;
         BigDecimal lateAmount = null;
         FeePackage.LateFeeUnit unit = null;
@@ -269,6 +272,15 @@ public class FeePackageService {
         p.getLines().addAll(built);
 
         if (Boolean.TRUE.equals(p.getIsActive())) checkOverlap(p);
+        if (audience == FeePackage.Audience.ADMISSION && Boolean.TRUE.equals(p.getIsActive())) {
+            repo.findAll().stream()
+                    .filter(o -> o.getAudience() == FeePackage.Audience.ADMISSION && Boolean.TRUE.equals(o.getIsActive()) && !o.getId().equals(p.getId()))
+                    .findFirst()
+                    .ifPresent(o -> {
+                        throw new ResponseStatusException(HttpStatus.CONFLICT,
+                                "“" + o.getName() + "” is already the online admission form fee. Turn it off first, or edit it.");
+                    });
+        }
     }
 
     /** Refuses a package that could put the same category twice on one student's slip. */

@@ -71,6 +71,7 @@ public class AdmissionApplicationService {
     private final StudentGroupRepository studentGroupRepository;
     private final AcademicYearRepository academicYearRepository;
     private final SystemSettingsRepository systemSettingsRepository;
+    private final AdmissionFeeService feeService;
 
     // ── Public form ───────────────────────────────────────────────────────────
 
@@ -102,6 +103,8 @@ public class AdmissionApplicationService {
         out.put("academicYear", year == null ? null : year.getYearName());
         out.put("classes", classes);
         out.put("categories", CATEGORIES);
+        // The online admission form fee per class + how to pay (2026-11-23).
+        out.put("fee", feeService.publicInfo());
         return out;
     }
 
@@ -140,6 +143,8 @@ public class AdmissionApplicationService {
             a.setStudentGroupId(groupId);
         }
         a.setCategory(oneOf(body, "category", "Category", Set.copyOf(CATEGORIES)));
+        // Form fee for this class: with a fee, the bKash TrxID and sender number are required.
+        feeService.applyToNewApplication(a, text(body, "paymentTrxId"), text(body, "paymentSender"));
         academicYearRepository.findFirstByIsActiveTrue().ifPresent(y -> a.setAcademicYearId(y.getId()));
 
         a.setApplicantName(required(body, "applicantName", "Applicant Name", 150));
@@ -253,6 +258,7 @@ public class AdmissionApplicationService {
 
     @Transactional
     public Map<String, Object> approve(Long id, String reviewer) {
+        feeService.requirePaidBeforeApproval(find(id));
         return review(id, AdmissionApplication.APPROVED, null, reviewer);
     }
 
@@ -298,6 +304,14 @@ public class AdmissionApplicationService {
         m.put("reviewNote", a.getReviewNote());
         m.put("reviewedBy", a.getReviewedBy());
         m.put("reviewedAt", a.getReviewedAt());
+        m.put("feeAmount", a.getFeeAmount());
+        m.put("paymentStatus", a.getPaymentStatus());
+        m.put("paymentTrxId", a.getPaymentTrxId());
+        m.put("paymentSender", a.getPaymentSender());
+        m.put("paymentNote", a.getPaymentNote());
+        m.put("paymentReceiptId", a.getPaymentReceiptId());
+        m.put("paymentCheckedBy", a.getPaymentCheckedBy());
+        m.put("paymentCheckedAt", a.getPaymentCheckedAt());
         return m;
     }
 
