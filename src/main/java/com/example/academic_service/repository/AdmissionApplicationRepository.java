@@ -12,6 +12,9 @@ import java.util.List;
 @Repository
 public interface AdmissionApplicationRepository extends JpaRepository<AdmissionApplication, Long> {
 
+    boolean existsByPaymentTrxIdAndPaymentStatusNot(String paymentTrxId, String paymentStatus);
+
+
     /** Newest first; every filter is optional. {@code q} matches the application no, applicant name or a guardian's mobile. */
     @Query("""
             SELECT a FROM AdmissionApplication a

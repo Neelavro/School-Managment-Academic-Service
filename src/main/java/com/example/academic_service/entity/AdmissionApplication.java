@@ -164,4 +164,37 @@ public class AdmissionApplication {
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt = LocalDateTime.now(DHAKA);
+
+    // Online admission form fee (2026-11-23): paid by bKash, verified by the office before approval.
+    public static final String PAY_NONE = "NONE";           // no fee for this class
+    public static final String PAY_SUBMITTED = "SUBMITTED"; // TrxID given, not checked yet
+    public static final String PAY_VERIFIED = "VERIFIED";   // money found, receipt recorded
+    public static final String PAY_REJECTED = "REJECTED";   // payment not found
+
+    @Column(name = "fee_amount", precision = 15, scale = 2)
+    private java.math.BigDecimal feeAmount;
+
+    @Column(name = "fee_package_id")
+    private Long feePackageId;
+
+    @Column(name = "payment_trx_id", length = 40)
+    private String paymentTrxId;
+
+    @Column(name = "payment_sender", length = 20)
+    private String paymentSender;
+
+    @Column(name = "payment_status", nullable = false, length = 20)
+    private String paymentStatus = PAY_NONE;
+
+    @Column(name = "payment_note", length = 500)
+    private String paymentNote;
+
+    @Column(name = "payment_receipt_id")
+    private Long paymentReceiptId;
+
+    @Column(name = "payment_checked_by", length = 100)
+    private String paymentCheckedBy;
+
+    @Column(name = "payment_checked_at")
+    private LocalDateTime paymentCheckedAt;
 }

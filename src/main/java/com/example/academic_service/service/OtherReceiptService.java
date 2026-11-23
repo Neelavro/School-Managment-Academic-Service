@@ -60,18 +60,24 @@ public class OtherReceiptService {
 
     @Transactional
     public ReceiptResponse create(ReceiptRequest req, String by) {
+        return create(req, by, null);
+    }
+
+    /** debitAccountId: where the money went (e.g. a bKash ledger); null = the Accounting Settings cash account. */
+    @Transactional
+    public ReceiptResponse create(ReceiptRequest req, String by, Long debitAccountId) {
         if (req == null) throw bad("Nothing to save");
         String payer = req.payerName() == null ? "" : req.payerName().trim();
         if (payer.isEmpty()) throw bad("Enter who paid");
         if (payer.length() > 255) throw bad("The payer's name is too long");
         if (req.packageId() != null) {
             FeePackage p = packageRepo.findById(req.packageId()).orElseThrow(() -> bad("Fee package not found"));
-            if (p.getAudience() != FeePackage.Audience.OTHERS) throw bad("“" + p.getName() + "” is a student package");
+            if (p.getAudience() == FeePackage.Audience.STUDENTS) throw bad("“" + p.getName() + "” is a student package");
         }
         List<LineRequest> lines = req.lines() == null ? List.of() : req.lines();
         if (lines.isEmpty()) throw bad("Add at least one fee");
 
-        AccountingSettings settings = settingsService.getRequiredForCashPayment();
+        Long debit = debitAccountId != null ? debitAccountId : settingsService.getRequiredForCashPayment().getCashAccountId();
         LocalDate date = req.receiptDate() != null ? req.receiptDate() : LateFeeService.today();
 
         OtherReceipt r = new OtherReceipt();
@@ -106,7 +112,7 @@ public class OtherReceiptService {
         j.setDescription("Received from " + payer + " — " + saved.getReceiptNumber());
         List<JournalLineRequest> jl = new ArrayList<>();
         JournalLineRequest dr = new JournalLineRequest();
-        dr.setAccountId(settings.getCashAccountId());
+        dr.setAccountId(debit);
         dr.setDebit(total);
         dr.setDescription("Cash received — " + saved.getReceiptNumber());
         jl.add(dr);
