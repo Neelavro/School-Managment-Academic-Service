@@ -6,6 +6,7 @@ import com.example.academic_service.dto.result_dtos.ProgressReportData;
 import com.example.academic_service.entity.Grade;
 import com.example.academic_service.entity.GradingPolicy;
 import com.example.academic_service.entity.SystemSettings;
+import com.example.academic_service.repository.ClassRepository;
 import com.example.academic_service.repository.GradingPolicyRepository;
 import com.microsoft.playwright.*;
 import com.microsoft.playwright.options.Margin;
@@ -27,6 +28,7 @@ public class ProgressReportPdfService {
     private final ResultService resultService;
     private final SystemSettingsService systemSettingsService;
     private final GradingPolicyRepository gradingPolicyRepository;
+    private final ClassRepository classRepository;
     private final IdCardPdfService idCardPdfService;
     private final ExamAttendanceService examAttendanceService;
 
@@ -174,7 +176,7 @@ public class ProgressReportPdfService {
                         LOGO_TOKEN, SIGNATURE_TOKEN, gradingTable, true);
                 AnnualProgressReportData.GrandFinal g = part.getGrandFinals() != null
                         ? part.getGrandFinals().get(student.getEnrollmentId()) : null;
-                Map<String, Object> result = grandFinalResult(part, student, g);
+                Map<String, Object> result = grandFinalResult(part, student, g, gradingTable);
                 out.add(new GrandFinalStudent(student.getEnrollmentId(), student.getStudentSystemId(),
                         g != null ? g.getTotalMarks() : null, g != null ? g.getGpa() : null,
                         g != null && g.isPassed(), result, page));
@@ -188,7 +190,7 @@ public class ProgressReportPdfService {
      * field by field); subjectResults are the subject rows with each exam's marks; exams are the exam rows.
      */
     private Map<String, Object> grandFinalResult(AnnualProgressReportData data, AnnualResultResponse.StudentResultRow student,
-                                                 AnnualProgressReportData.GrandFinal g) {
+                                                 AnnualProgressReportData.GrandFinal g, List<Grade> gradingTable) {
         AnnualResultResponse annual = data.getAnnual();
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("enrollmentId", student.getEnrollmentId());
@@ -205,7 +207,7 @@ public class ProgressReportPdfService {
         r.put("examsCounted", g != null ? g.getExamsCounted() : 0);
         r.put("totalMarks", g != null ? g.getTotalMarks() : null);
         r.put("overallGpa", g != null ? g.getGpa() : null);
-        r.put("gradeName", g != null ? resolveGradeNameFromGpa(g.getGpa(), null) : null);
+        r.put("gradeName", g != null ? resolveGradeNameFromGpa(g.getGpa(), gradingTable) : null);
         r.put("gpaWithout4th", g != null ? g.getGpaWithout4th() : null);
         r.put("passed", g != null && g.isPassed());
         r.put("failedSubjectCount", g != null ? g.getFailedSubjectCount() : null);
@@ -272,7 +274,7 @@ public class ProgressReportPdfService {
             if (s != null) {
                 m.put("totalMarks", s.getTotalMarks());
                 m.put("overallGpa", s.getOverallGpa());
-                m.put("gradeName", resolveGradeNameFromGpa(s.getOverallGpa(), null));
+                m.put("gradeName", resolveGradeNameFromGpa(s.getOverallGpa(), gradingTable));
                 m.put("gpaWithout4th", s.getGpaWithout4th());
                 m.put("passed", s.isPassed());
                 m.put("failedSubjectCount", s.getFailedSubjectCount());
@@ -378,7 +380,7 @@ public class ProgressReportPdfService {
         AnnualProgressReportData.GrandFinal gf = data.getGrandFinals() != null
                 ? data.getGrandFinals().get(student.getEnrollmentId()) : null;
         Double gfGpa = gf != null ? gf.getGpa() : null;
-        String resultHtml = "<div class=\"gf-result\">" + buildAnnualSummaryTable(data, student)
+        String resultHtml = "<div class=\"gf-result\">" + buildAnnualSummaryTable(data, student, gradingTable)
                 + "<table class=\"gf-comments\"><tr class=\"th-tan\"><th>Comments</th></tr>"
                 + "<tr><td>" + gradeComment(gfGpa, gradingTable) + "</td></tr></table></div>";
         String checksHtml = buildChecksHtml(gfGpa, gradingTable, false);
@@ -508,7 +510,8 @@ public class ProgressReportPdfService {
      * Each exam's result and the Grand Final under the marks (like LRDM's printed transcript): total, letter grade,
      * grade point, positions, result, GPA without 4th, failed subjects, and blank attendance cells.
      */
-    private String buildAnnualSummaryTable(AnnualProgressReportData data, AnnualResultResponse.StudentResultRow student) {
+    private String buildAnnualSummaryTable(AnnualProgressReportData data, AnnualResultResponse.StudentResultRow student,
+                                           List<Grade> gradingTable) {
         StringBuilder rows = new StringBuilder();
         int workingSum = 0, presentSum = 0, counted = 0;
         Map<Integer, Map<Long, ProgressReportData.StudentReport>> summaries =
@@ -527,7 +530,7 @@ public class ProgressReportPdfService {
                 continue;
             }
             rows.append(summaryRow(nvl(rc.getTitle(), ""), fmtMark(s.getTotalMarks()),
-                    resolveGradeNameFromGpa(s.getOverallGpa(), null), fmtGpa(s.getOverallGpa()),
+                    resolveGradeNameFromGpa(s.getOverallGpa(), gradingTable), fmtGpa(s.getOverallGpa()),
                     rank(s.getClassRank()), rank(s.getSectionRank()),
                     s.isPassed() ? "Passed" : "Failed", fmtGpa(s.getGpaWithout4th()),
                     String.valueOf(s.getFailedSubjectCount()), d, false));
@@ -542,7 +545,7 @@ public class ProgressReportPdfService {
             rows.append(summaryRow("Grand Final", "—", "—", "—", "—", "—", "—", "—", "—", total, true));
         } else {
             rows.append(summaryRow("Grand Final", fmtMark(g.getTotalMarks()),
-                    resolveGradeNameFromGpa(g.getGpa(), null), fmtGpa(g.getGpa()),
+                    resolveGradeNameFromGpa(g.getGpa(), gradingTable), fmtGpa(g.getGpa()),
                     rank(g.getClassRank()), rank(g.getSectionRank()),
                     g.isPassed() ? "Passed" : "Failed", fmtGpa(g.getGpaWithout4th()),
                     String.valueOf(g.getFailedSubjectCount()), total, true));
@@ -923,7 +926,7 @@ public class ProgressReportPdfService {
         tbody.append("</tbody>");
 
         // Footer
-        String overallGrade = resolveGradeNameFromGpa(student.getOverallGpa(), data);
+        String overallGrade = resolveGradeNameFromGpa(student.getOverallGpa(), gradingTable);
         String gpaStr = student.getOverallGpa() != null ? fmtGpa(student.getOverallGpa()) : "—";
         int compColspan = components.size() + 1; // Highest col + all component cols
         String tfoot = "<tfoot>"
@@ -964,10 +967,21 @@ public class ProgressReportPdfService {
                 .orElse("0.00");
     }
 
-    private String resolveGradeNameFromGpa(Double gpa, ProgressReportData data) {
+    /**
+     * The overall letter grade for a GPA: the class policy's best grade whose value the GPA reaches. Falls back to
+     * the old fixed 5-point scale only when the class has no grading policy.
+     */
+    private String resolveGradeNameFromGpa(Double gpa, List<Grade> gradingTable) {
         if (gpa == null) return "—";
-        // best approximation: highest grade whose gpaValue <= overallGpa
-        // We don't have the full grade table here, so just return based on gpa ranges
+        if (gradingTable != null && !gradingTable.isEmpty()) {
+            return gradingTable.stream()
+                    .filter(g -> g.getGpaValue() != null)
+                    .sorted(Comparator.comparingDouble(Grade::getGpaValue).reversed())
+                    .filter(g -> gpa >= g.getGpaValue() - 0.001)
+                    .findFirst()
+                    .map(Grade::getName)
+                    .orElse(gradingTable.get(gradingTable.size() - 1).getName());
+        }
         if (gpa >= 5.0) return "A+";
         if (gpa >= 4.0) return "A";
         if (gpa >= 3.5) return "A-";
@@ -1068,10 +1082,16 @@ public class ProgressReportPdfService {
         return "Student<br>Photo";
     }
 
+    /** The class's own grading policy; the first active policy only when the class has none set. */
     private List<Grade> loadGradingTable(Integer classId) {
-        List<GradingPolicy> active = gradingPolicyRepository.findByIsActive(true);
-        if (active.isEmpty()) return Collections.emptyList();
-        List<Grade> grades = new ArrayList<>(active.get(0).getGrades());
+        GradingPolicy policy = classId == null ? null
+                : classRepository.findById(classId).map(c -> c.getGradingPolicy()).orElse(null);
+        if (policy == null) {
+            List<GradingPolicy> active = gradingPolicyRepository.findByIsActive(true);
+            if (active.isEmpty()) return Collections.emptyList();
+            policy = active.get(0);
+        }
+        List<Grade> grades = new ArrayList<>(policy.getGrades());
         grades.sort(Comparator.comparingDouble(Grade::getMinMark).reversed());
         return grades;
     }

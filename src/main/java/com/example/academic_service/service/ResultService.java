@@ -253,7 +253,7 @@ public class ResultService {
             totalMarksMap.put(enrollment.getId(), withFourth(grandTotal, fourthTotal, overallPassed));
             passedMap.put(enrollment.getId(), overallPassed);
             if (!mandatoryGpas.isEmpty())
-                gpaMap.put(enrollment.getId(), round2(computeOverallGpa(mandatoryGpas, fourthGpa)));
+                gpaMap.put(enrollment.getId(), round2(computeOverallGpa(mandatoryGpas, fourthGpa, sortedGrades)));
         }
 
         // compute rank maps across all scopes
@@ -410,7 +410,7 @@ public class ResultService {
             row.setSubjectResults(subjectResults);
             row.setTotalMarks(withFourth(grandTotal, fourthTotal, overallPassed));
             row.setOverallGpa(overallPassed && !mandatoryGpas.isEmpty()
-                    ? round2(computeOverallGpa(mandatoryGpas, fourthGpa)) : 0.0);
+                    ? round2(computeOverallGpa(mandatoryGpas, fourthGpa, sortedGrades)) : 0.0);
             row.setPassed(overallPassed);
             if (!overallPassed) {
                 merit.setClassRank(null); merit.setGenderSectionRank(null);
@@ -549,7 +549,7 @@ public class ResultService {
             totalScaledMap.put(enrollment.getId(), scaled);
             passedMap.put(enrollment.getId(), overallPassed);
             if (!mandatoryGpas.isEmpty())
-                gpaMap.put(enrollment.getId(), round2(computeOverallGpa(mandatoryGpas, fourthGpa)));
+                gpaMap.put(enrollment.getId(), round2(computeOverallGpa(mandatoryGpas, fourthGpa, sortedGrades)));
         }
 
         // compute rank maps
@@ -693,7 +693,7 @@ public class ResultService {
             if (mergedFailed > 0) { overallPassed = false; failedCount += mergedFailed; }
             row.setFailedSubjectCount(failedCount);
             row.setGpaWithout4th(overallPassed && !mandatoryGpas.isEmpty()
-                    ? round2(Math.min(5.0, mandatoryGpas.stream().mapToDouble(Double::doubleValue).average().orElse(0)))
+                    ? round2(Math.min(topGpa(sortedGrades), mandatoryGpas.stream().mapToDouble(Double::doubleValue).average().orElse(0)))
                     : 0.0);
 
             Map<Integer, Boolean> mergePassMap = buildMergePassMap(mgObtained, mgTotalMax, Collections.emptyMap(), new HashMap<>(), new HashMap<>(), mgAnyAppeared, sortedGrades);
@@ -710,7 +710,7 @@ public class ResultService {
                         .divide(BigDecimal.valueOf(grandMaxRaw), 2, RoundingMode.HALF_UP));
             }
             row.setOverallGpa(overallPassed && !mandatoryGpas.isEmpty()
-                    ? round2(computeOverallGpa(mandatoryGpas, fourthGpa)) : 0.0);
+                    ? round2(computeOverallGpa(mandatoryGpas, fourthGpa, sortedGrades)) : 0.0);
             row.setPassed(overallPassed);
             if (!overallPassed) {
                 merit.setClassRank(null); merit.setGenderSectionRank(null);
@@ -881,7 +881,7 @@ public class ResultService {
         response.setSubjectResults(subjectResults);
         response.setTotalMarks(withFourth(grandTotal, fourthTotal, overallPassed));
         response.setOverallGpa(overallPassed && !mandatoryGpas.isEmpty()
-                ? round2(computeOverallGpa(mandatoryGpas, fourthGpa)) : 0.0);
+                ? round2(computeOverallGpa(mandatoryGpas, fourthGpa, sortedGrades)) : 0.0);
         response.setPassed(overallPassed);
         return response;
     }
@@ -1078,7 +1078,7 @@ public class ResultService {
                     .divide(BigDecimal.valueOf(grandMaxRaw), 2, RoundingMode.HALF_UP));
         }
         response.setOverallGpa(overallPassed && !mandatoryGpas.isEmpty()
-                ? round2(computeOverallGpa(mandatoryGpas, fourthGpa)) : 0.0);
+                ? round2(computeOverallGpa(mandatoryGpas, fourthGpa, sortedGrades)) : 0.0);
         response.setPassed(overallPassed);
         return response;
     }
@@ -1179,7 +1179,7 @@ public class ResultService {
                         .divide(BigDecimal.valueOf(totalMax), 2, RoundingMode.HALF_UP));
             }
             entry.setOverallGpa(passed && !mandatoryGpas.isEmpty()
-                    ? round2(computeOverallGpa(mandatoryGpas, fourthGpa)) : 0.0);
+                    ? round2(computeOverallGpa(mandatoryGpas, fourthGpa, sortedGrades)) : 0.0);
             entry.setPassed(passed);
             return entry;
         }).collect(Collectors.toList());
@@ -1648,8 +1648,8 @@ public class ResultService {
 
             if (overallPassed && !mandatoryGpas.isEmpty()) {
                 double sum = mandatoryGpas.stream().mapToDouble(Double::doubleValue).sum();
-                report.setGpaWithout4th(round2(Math.min(5.0, sum / mandatoryGpas.size())));
-                report.setOverallGpa(round2(computeOverallGpa(mandatoryGpas, fourthGpa)));
+                report.setGpaWithout4th(round2(Math.min(topGpa(sortedGrades), sum / mandatoryGpas.size())));
+                report.setOverallGpa(round2(computeOverallGpa(mandatoryGpas, fourthGpa, sortedGrades)));
             } else {
                 report.setGpaWithout4th(0.0);
                 report.setOverallGpa(0.0);
@@ -2135,10 +2135,17 @@ public class ResultService {
                 .orElse(sortedGradesDesc.get(sortedGradesDesc.size() - 1));
     }
 
-    private double computeOverallGpa(List<Double> mandatoryGpas, Double fourthSubjectGpa) {
+    private double computeOverallGpa(List<Double> mandatoryGpas, Double fourthSubjectGpa, List<Grade> sortedGrades) {
         double sum = mandatoryGpas.stream().mapToDouble(Double::doubleValue).sum();
         double bonus = fourthSubjectBonus(fourthSubjectGpa);
-        return Math.min(5.0, (sum + bonus) / mandatoryGpas.size());
+        // The 4th-subject bonus can push the average past the top grade; cap it at the class policy's top grade value.
+        return Math.min(topGpa(sortedGrades), (sum + bonus) / mandatoryGpas.size());
+    }
+
+    /** The highest grade value in the class's grading policy (5.0 when the class has none, as before). */
+    private double topGpa(List<Grade> sortedGrades) {
+        return sortedGrades.stream().map(Grade::getGpaValue).filter(Objects::nonNull)
+                .mapToDouble(Double::doubleValue).max().orElse(5.0);
     }
 
     private double fourthSubjectBonus(Double gpaValue) {
