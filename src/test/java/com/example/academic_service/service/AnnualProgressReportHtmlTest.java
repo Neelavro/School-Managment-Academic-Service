@@ -25,7 +25,7 @@ class AnnualProgressReportHtmlTest {
 
         List<Grade> grades = sampleGrades();
 
-        String html = new ProgressReportPdfService(null, null, null, null, null)
+        String html = new ProgressReportPdfService(null, null, null, null, null, null)
                 .buildAnnualHtml(List.of(data), "Demo Madrasa", "Dhaka", null, "", "", grades);
 
         assertTrue(html.contains("GRAND FINAL - 2026"));
