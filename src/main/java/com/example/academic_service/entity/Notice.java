@@ -1,5 +1,6 @@
 package com.example.academic_service.entity;
 
+import com.example.academic_service.region.SchoolZone;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -61,7 +62,7 @@ public class Notice {
     private String createdBy;
 
     @Column(name = "created_at", nullable = false, updatable = false)
-    private LocalDateTime createdAt = LocalDateTime.now(AdmissionApplication.DHAKA);
+    private LocalDateTime createdAt = LocalDateTime.now(SchoolZone.get());
 
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;

@@ -1,5 +1,6 @@
 package com.example.academic_service.service;
 
+import com.example.academic_service.region.SchoolZone;
 import com.example.academic_service.entity.AdmissionApplication;
 import com.example.academic_service.entity.Notice;
 import com.example.academic_service.repository.NoticeRepository;
@@ -99,7 +100,7 @@ public class NoticeService {
             n.setAttachmentType(null);
             n.setAttachmentSize(null);
         }
-        n.setUpdatedAt(LocalDateTime.now(AdmissionApplication.DHAKA));
+        n.setUpdatedAt(LocalDateTime.now(SchoolZone.get()));
         Notice saved = repository.save(n);
         if (oldFile != null && !oldFile.equals(saved.getAttachmentFile())) deleteFile(oldFile);
         return toMap(saved, true);

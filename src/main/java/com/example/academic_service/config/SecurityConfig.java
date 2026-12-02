@@ -41,6 +41,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/platform/metrics").permitAll()
                         // Public online-admission form (options + submit)
                         .requestMatchers("/api/public/admission/**").permitAll()
+                        // Region (currency, phone format, labels) for the public admission form
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/public/region").permitAll()
                         // Public website notice board (published notices only)
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/public/notices", "/api/public/notices/**").permitAll()
                         .anyRequest().authenticated()

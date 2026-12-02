@@ -6,6 +6,8 @@ import com.example.academic_service.dto.result_dtos.ProgressReportData;
 import com.example.academic_service.entity.Grade;
 import com.example.academic_service.entity.GradingPolicy;
 import com.example.academic_service.entity.SystemSettings;
+import com.example.academic_service.region.Region;
+import com.example.academic_service.region.RegionService;
 import com.example.academic_service.repository.ClassRepository;
 import com.example.academic_service.repository.GradingPolicyRepository;
 import com.microsoft.playwright.*;
@@ -32,12 +34,38 @@ public class ProgressReportPdfService {
     private final IdCardPdfService idCardPdfService;
     private final ExamAttendanceService examAttendanceService;
 
+    /**
+     * The school's region for the PDF being built (positions, 4th subject, tick boxes, labels). Set at the start of
+     * each public entry point; Bangladesh when none was set (tests build HTML directly).
+     */
+    private static final ThreadLocal<Region> REGION = new ThreadLocal<>();
+
+    private Region region() {
+        Region r = REGION.get();
+        return r != null ? r : Region.BD;
+    }
+
+    private void loadRegion() {
+        REGION.set(systemSettingsService != null ? RegionService.resolve(systemSettingsService.getSettings()) : Region.BD);
+    }
+
+    /** "CLASS TEACHER" / "FORM TUTOR" for the signature line. */
+    private String classTeacherSig() {
+        return region().classTeacherLabel().toUpperCase();
+    }
+
+    /** Short header for a grade's point value: GPA for Bangladesh, Points elsewhere. */
+    private String pointsHeader() {
+        return "GPA".equalsIgnoreCase(region().gpaLabel()) ? "GPA" : "Points";
+    }
+
     private static final int PAGE_W = 794;
     private static final int PAGE_H = 1123;
 
     public byte[] generate(Integer examRoutineId, Integer classId, Integer shiftId,
                            Integer genderSectionId, Long sectionId, Integer groupId,
                            Integer startRoll, Integer endRoll) throws Exception {
+        loadRegion();
 
         // Partition by group so the PDF renders one group at a time with its
         // own subject set (e.g. Science students with Science columns, then
@@ -101,6 +129,7 @@ public class ProgressReportPdfService {
     public byte[] generateAnnual(Integer academicYearId, Integer classId, Integer shiftId,
                                  Integer genderSectionId, Long sectionId, Integer groupId,
                                  Integer startRoll, Integer endRoll) throws Exception {
+        loadRegion();
         List<AnnualProgressReportData> partitions = resultService.getAnnualProgressReportDataPartitioned(
                 academicYearId, classId, shiftId, genderSectionId, sectionId, groupId, startRoll, endRoll);
 
@@ -157,6 +186,7 @@ public class ProgressReportPdfService {
      * Must run inside a (read-only) transaction.
      */
     public List<GrandFinalStudent> grandFinalForPublish(Integer academicYearId, Integer classId) {
+        loadRegion();
         List<AnnualProgressReportData> partitions = resultService.getAnnualProgressReportDataPartitioned(
                 academicYearId, classId, null, null, null, null, null, null);
         SystemSettings settings = systemSettingsService.getSettings();
@@ -368,7 +398,7 @@ public class ProgressReportPdfService {
                 + infoRow("Student ID",      nvl(student.getStudentSystemId(), "N/A"), "lbl-p", "v-blue")
                 + infoRow("Roll No.",        student.getClassRoll() != null ? String.valueOf(student.getClassRoll()) : "N/A", "lbl-p", "v-blue")
                 + "</table><table>"
-                + infoRow("Class",           classLabel, "lbl-b", "v-blue")
+                + infoRow(region().classLabel(), classLabel, "lbl-b", "v-blue")
                 + infoRow("Group",           nvl(student.getGroupName(), "N/A"), "lbl-r", "v-blue")
                 + infoRow("Year/Session",    nvl(annual.getAcademicYearName(), "N/A"), "lbl-g", "v-blue")
                 + "</table><table>"
@@ -386,7 +416,7 @@ public class ProgressReportPdfService {
         String checksHtml = buildChecksHtml(gfGpa, gradingTable, false);
 
         String sigHtml = "<div class=\"signatures\">"
-                + "<div><div class=\"sig-line\">CLASS TEACHER</div></div>"
+                + "<div><div class=\"sig-line\">" + classTeacherSig() + "</div></div>"
                 + "<div>"
                 + (signatureBase64.isEmpty() ? "" : "<img src=\"" + signatureBase64 + "\" style=\"height:24px;object-fit:contain;display:block;margin:0 auto;\">")
                 + "<div class=\"sig-line\">PRINCIPAL</div>"
@@ -552,8 +582,11 @@ public class ProgressReportPdfService {
         }
         return "<table class=\"gf-summary\"><thead><tr class=\"th-tan\">"
                 + "<th class=\"exam\">Exam Name</th><th>Total Marks</th><th>Letter Grade</th><th>Grade Point</th>"
-                + "<th>Class Position</th><th>Section Position</th><th>Result Status</th>"
-                + "<th>Without 4th</th><th>Failed Subject(s)</th><th>Working Days</th><th>Total Present</th><th>Total Absent</th>"
+                + (region().showPositions()
+                    ? "<th>" + region().classLabel() + " Position</th><th>" + region().sectionLabel() + " Position</th>" : "")
+                + "<th>Result Status</th>"
+                + (region().fourthSubject() ? "<th>Without 4th</th>" : "")
+                + "<th>Failed Subject(s)</th><th>Working Days</th><th>Total Present</th><th>Total Absent</th>"
                 + "</tr></thead><tbody>" + rows + "</tbody></table>";
     }
 
@@ -563,9 +596,10 @@ public class ProgressReportPdfService {
                               ExamAttendanceService.Days days, boolean grand) {
         return "<tr" + (grand ? " class=\"grand\"" : "") + ">"
                 + "<td class=\"exam\">" + exam + "</td><td>" + total + "</td><td>" + letter + "</td><td>" + gpa + "</td>"
-                + "<td>" + classPos + "</td><td>" + sectionPos + "</td>"
+                + (region().showPositions() ? "<td>" + classPos + "</td><td>" + sectionPos + "</td>" : "")
                 + "<td class=\"" + ("Failed".equals(status) ? "failed" : "") + "\">" + status + "</td>"
-                + "<td>" + without4th + "</td><td>" + failed + "</td>"
+                + (region().fourthSubject() ? "<td>" + without4th + "</td>" : "")
+                + "<td>" + failed + "</td>"
                 + "<td>" + days(days.working()) + "</td><td>" + days(days.present()) + "</td><td>" + days(days.absent()) + "</td></tr>";
     }
 
@@ -702,7 +736,7 @@ public class ProgressReportPdfService {
                 + infoRow("Phone No.",       contactPhone, "lbl-g", "v-blue")
                 + infoRow("Student ID",      nvl(student.getStudentSystemId(), "N/A"), "lbl-p", "v-blue")
                 + infoRow("Roll No.",        student.getClassRoll() != null ? String.valueOf(student.getClassRoll()) : "N/A", "lbl-p", "v-blue")
-                + infoRow("Class",           classLabel, "lbl-b", "v-blue")
+                + infoRow(region().classLabel(), classLabel, "lbl-b", "v-blue")
                 + "</table>"
                 + "<table>"
                 + (student.getGroupName() != null ? infoRow("Group", student.getGroupName(), "lbl-r", "v-red") : "")
@@ -720,7 +754,7 @@ public class ProgressReportPdfService {
 
         // Signatures
         String sigHtml = "<div class=\"signatures\">"
-                + "<div><div class=\"sig-line\">CLASS TEACHER</div></div>"
+                + "<div><div class=\"sig-line\">" + classTeacherSig() + "</div></div>"
                 + "<div>"
                 + (signatureBase64.isEmpty() ? "" : "<div class=\"sig-name\" style=\"font-family:'Brush Script MT',cursive;font-style:italic;color:#013E5B;font-size:14pt;margin-bottom:1mm;\">&nbsp;</div>")
                 + (signatureBase64.isEmpty() ? "" : "<img src=\"" + signatureBase64 + "\" style=\"height:28px;object-fit:contain;display:block;margin:0 auto;\">")
@@ -927,7 +961,7 @@ public class ProgressReportPdfService {
                 + "<tr>"
                 + "<td style=\"color:#0F6E56;\">Total Exam Marks</td>"
                 + "<td style=\"color:#013E5B;text-align:center;\">" + totalFull + "</td>"
-                + "<td colspan=\"" + compColspan + "\" style=\"color:#0F6E56;text-align:center;\">Obtained Marks &amp; GPA</td>"
+                + "<td colspan=\"" + compColspan + "\" style=\"color:#0F6E56;text-align:center;\">Obtained Marks &amp; " + region().gpaLabel() + "</td>"
                 + "<td style=\"color:#C2185B;text-align:center;\">" + fmtMark(totalObtained) + "</td>"
                 + "<td style=\"color:#C2185B;text-align:center;\">" + overallGrade + "</td>"
                 + "<td style=\"color:#C2185B;text-align:center;\">" + gpaStr + "</td>"
@@ -994,17 +1028,20 @@ public class ProgressReportPdfService {
         ExamAttendanceService.Days days = new ExamAttendanceService.Days(data.getWorkingDays(),
                 data.getPresentDays() != null ? data.getPresentDays().get(student.getEnrollmentId()) : null);
 
+        Region region = region();
         return "<div class=\"result-row\">"
                 + "<table>"
                 + resultSummaryRow("Result Status",     resultStatus, "lbl-r", "v-blue")
-                + resultSummaryRow("GPA (Without 4th)", gpaNo4th,     "lbl-r", "v-blue")
+                + (region.fourthSubject() ? resultSummaryRow(region.gpaLabel() + " (Without 4th)", gpaNo4th, "lbl-r", "v-blue") : "")
                 + resultSummaryRow("Failed Subject(s)", String.valueOf(student.getFailedSubjectCount()), "lbl-r", "v-blue")
                 + "</table>"
-                + "<table>"
-                + resultSummaryRow("Class Position",   classPos, "lbl-p", "v-blue")
-                + resultSummaryRow("Shift Position",   shiftPos, "lbl-p", "v-blue")
-                + resultSummaryRow("Section Position", secPos,   "lbl-p", "v-blue")
-                + "</table>"
+                + (region.showPositions()
+                    ? "<table>"
+                      + resultSummaryRow(region.classLabel() + " Position",   classPos, "lbl-p", "v-blue")
+                      + resultSummaryRow("Shift Position",   shiftPos, "lbl-p", "v-blue")
+                      + resultSummaryRow(region.sectionLabel() + " Position", secPos,   "lbl-p", "v-blue")
+                      + "</table>"
+                    : "")
                 + "<table>"
                 + resultSummaryRow("Total Working Days", days(days.working()), "lbl-g", "v-blue")
                 + resultSummaryRow("Total Present",      days(days.present()), "lbl-g", "v-blue")
@@ -1030,6 +1067,13 @@ public class ProgressReportPdfService {
 
     private String buildChecksHtml(Double overallGpa, List<Grade> gradingTable, boolean withComments) {
         String comment = gradeComment(overallGpa, gradingTable);
+        if (!region().conductBoxes()) {
+            return withComments
+                    ? "<table class=\"checks\"><tr>"
+                      + "<td style=\"vertical-align:top;color:#6B7280;width:22mm;\">Comments:</td>"
+                      + "<td>" + comment + "</td></tr></table>"
+                    : "";
+        }
         return "<table class=\"checks\">"
                 + "<tr class=\"th-tan\">"
                 + "<th colspan=\"4\" style=\"text-align:left;\">Moral &amp; Behavior Evaluation</th>"
@@ -1062,7 +1106,7 @@ public class ProgressReportPdfService {
                     .append("<td>").append(fmtGpa(g.getGpaValue())).append("</td></tr>");
         }
         return "<table class=\"grading\">"
-                + "<thead><tr class=\"th-tan\"><th>Range</th><th>Gr</th><th>GPA</th></tr></thead>"
+                + "<thead><tr class=\"th-tan\"><th>Range</th><th>Gr</th><th>" + pointsHeader() + "</th></tr></thead>"
                 + "<tbody>" + rows + "</tbody>"
                 + "</table>";
     }

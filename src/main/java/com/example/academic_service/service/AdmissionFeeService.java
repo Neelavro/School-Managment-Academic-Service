@@ -1,5 +1,6 @@
 package com.example.academic_service.service;
 
+import com.example.academic_service.region.SchoolZone;
 import com.example.academic_service.entity.*;
 import com.example.academic_service.entity.Class;
 import com.example.academic_service.repository.*;
@@ -140,7 +141,7 @@ public class AdmissionFeeService {
         String text = instructions == null ? null : instructions.trim();
         if (text != null && text.length() > 1000) throw bad("Instructions are too long (1000 characters at most)");
         s.setInstructions(text == null || text.isEmpty() ? null : text);
-        s.setUpdatedAt(LocalDateTime.now(AdmissionApplication.DHAKA));
+        s.setUpdatedAt(LocalDateTime.now(SchoolZone.get()));
         settingsRepo.save(s);
         return settingsView();
     }
@@ -161,7 +162,7 @@ public class AdmissionFeeService {
         }
         String old = s.getQrFile();
         s.setQrFile(name);
-        s.setUpdatedAt(LocalDateTime.now(AdmissionApplication.DHAKA));
+        s.setUpdatedAt(LocalDateTime.now(SchoolZone.get()));
         settingsRepo.save(s);
         if (old != null) {
             try {
@@ -252,7 +253,7 @@ public class AdmissionFeeService {
         a.setPaymentReceiptId(r.id());
         a.setPaymentNote(null);
         a.setPaymentCheckedBy(by);
-        a.setPaymentCheckedAt(LocalDateTime.now(AdmissionApplication.DHAKA));
+        a.setPaymentCheckedAt(LocalDateTime.now(SchoolZone.get()));
         applicationRepo.save(a);
     }
 
@@ -267,7 +268,7 @@ public class AdmissionFeeService {
         a.setPaymentStatus(AdmissionApplication.PAY_REJECTED);
         a.setPaymentNote(note == null || note.isBlank() ? null : note.trim().substring(0, Math.min(note.trim().length(), 500)));
         a.setPaymentCheckedBy(by);
-        a.setPaymentCheckedAt(LocalDateTime.now(AdmissionApplication.DHAKA));
+        a.setPaymentCheckedAt(LocalDateTime.now(SchoolZone.get()));
         applicationRepo.save(a);
     }
 
@@ -290,7 +291,7 @@ public class AdmissionFeeService {
         a.setPaymentStatus(AdmissionApplication.PAY_SUBMITTED);
         a.setPaymentNote(null);
         a.setPaymentCheckedBy(by);
-        a.setPaymentCheckedAt(LocalDateTime.now(AdmissionApplication.DHAKA));
+        a.setPaymentCheckedAt(LocalDateTime.now(SchoolZone.get()));
         applicationRepo.save(a);
     }
 

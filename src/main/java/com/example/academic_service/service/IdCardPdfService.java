@@ -1,5 +1,7 @@
 package com.example.academic_service.service;
 
+import com.example.academic_service.region.Region;
+import com.example.academic_service.region.RegionService;
 import com.example.academic_service.dto.EnrollmentResponseDto;
 import com.example.academic_service.entity.SystemSettings;
 import com.example.academic_service.service.SystemSettingsService;
@@ -227,6 +229,7 @@ public class IdCardPdfService {
     }
 
     private String buildHtml(List<EnrollmentResponseDto> enrollments, String institutionName, String address, String signatureBase64) {
+        Region region = RegionService.resolve(systemSettingsService.getSettings());
         StringBuilder cards = new StringBuilder();
 
         for (int i = 0; i < enrollments.size(); i++) {
@@ -254,7 +257,7 @@ public class IdCardPdfService {
 
             StringBuilder infoRows = new StringBuilder();
             infoRows.append("<tr>")
-                    .append("<td class=\"lbl\">Class</td>")
+                    .append("<td class=\"lbl\">").append(region.classLabel()).append("</td>")
                     .append("<td class=\"sep\">:</td>")
                     .append("<td class=\"val\">").append(s.getStudentClass() != null ? s.getStudentClass().getName() : "N/A").append("</td>")
                     .append("</tr>");
@@ -274,7 +277,7 @@ public class IdCardPdfService {
                     sectionLabel += " - " + s.getSection().getSectionName();
                 }
                 infoRows.append("<tr>")
-                        .append("<td class=\"lbl\">Section</td>")
+                        .append("<td class=\"lbl\">").append(region.sectionLabel()).append("</td>")
                         .append("<td class=\"sep\">:</td>")
                         .append("<td class=\"val\">").append(sectionLabel).append("</td>")
                         .append("</tr>");

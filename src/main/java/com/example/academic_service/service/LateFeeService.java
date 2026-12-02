@@ -1,5 +1,6 @@
 package com.example.academic_service.service;
 
+import com.example.academic_service.region.SchoolZone;
 import com.example.academic_service.dto.JournalEntryRequest;
 import com.example.academic_service.dto.JournalEntryResponse;
 import com.example.academic_service.dto.JournalLineRequest;
@@ -34,7 +35,8 @@ import java.util.*;
 @Slf4j
 public class LateFeeService {
 
-    public static final ZoneId ZONE = ZoneId.of("Asia/Dhaka");
+    /** The school's time zone (was fixed to Asia/Dhaka). */
+    public static ZoneId zone() { return SchoolZone.get(); }
 
     private final InvoiceRepository invoiceRepo;
     private final InvoiceLineRepository lineRepo;
@@ -49,7 +51,7 @@ public class LateFeeService {
     private LateFeeService self;
 
     public static LocalDate today() {
-        return LocalDate.now(ZONE);
+        return LocalDate.now(SchoolZone.get());
     }
 
     /** The active late fee category, if the school has set one up. */
@@ -156,7 +158,7 @@ public class LateFeeService {
 
         inv.setTotalAmount(inv.getTotalAmount().add(delta));
         inv.setLateFeeAmount(target);
-        inv.setLateFeeAppliedAt(LocalDateTime.now(ZONE));
+        inv.setLateFeeAppliedAt(LocalDateTime.now(SchoolZone.get()));
         inv.setLateFeeJournalEntryId(je.getId());
         invoiceRepo.save(inv);
         return true;
@@ -223,7 +225,7 @@ public class LateFeeService {
 
         inv.setTotalAmount(inv.getTotalAmount().add(amount));
         inv.setLateFeeAmount(amount);
-        inv.setLateFeeAppliedAt(LocalDateTime.now(ZONE));
+        inv.setLateFeeAppliedAt(LocalDateTime.now(SchoolZone.get()));
         inv.setLateFeeJournalEntryId(je.getId());
         invoiceRepo.save(inv);
         return true;

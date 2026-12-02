@@ -1,5 +1,6 @@
 package com.example.academic_service.service;
 
+import com.example.academic_service.region.SchoolZone;
 import com.example.academic_service.dto.JournalEntryRequest;
 import com.example.academic_service.dto.JournalLineRequest;
 import com.example.academic_service.dto.PayrollDtos.*;
@@ -256,7 +257,7 @@ public class PayrollRunService {
         run.setJournalEntryId(journalService.post(j, user).getId());
         run.setStatus(PayrollRunStatus.FINALISED);
         run.setFinalisedBy(user);
-        run.setFinalisedAt(LocalDateTime.now(LateFeeService.ZONE));
+        run.setFinalisedAt(LocalDateTime.now(SchoolZone.get()));
         runRepo.save(run);
         return detail(run, List.of());
     }

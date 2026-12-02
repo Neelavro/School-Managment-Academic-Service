@@ -1,5 +1,7 @@
 package com.example.academic_service.service;
 
+import com.example.academic_service.region.Region;
+import com.example.academic_service.region.RegionService;
 import com.example.academic_service.dto.EnrollmentResponseDto;
 import com.example.academic_service.entity.Enrollment;
 import com.example.academic_service.entity.ExamClassRoomAssignment;
@@ -248,6 +250,7 @@ public class SeatPlanPdfService {
 
         // School header from Institute Setup (system_settings), not hardcoded.
         SystemSettings settings = systemSettingsService.getSettings();
+        Region region = RegionService.resolve(settings);
         String schoolName    = settings.getInstitutionName() != null ? settings.getInstitutionName() : "";
         String schoolAddress = settings.getAddress() != null ? settings.getAddress() : "";
         String heading       = settings.getHeading();
@@ -333,14 +336,14 @@ public class SeatPlanPdfService {
                     .append("</div>")
                     .append("</td>")
                     .append("</tr>")
-                    .append("<tr><td class=\"lbl\">Class / Shift</td><td class=\"sep\">:</td><td class=\"val\"><b>").append(className).append(" / ").append(shiftName).append("</b></td></tr>");
+                    .append("<tr><td class=\"lbl\">" + region.classLabel() + " / Shift</td><td class=\"sep\">:</td><td class=\"val\"><b>").append(className).append(" / ").append(shiftName).append("</b></td></tr>");
 
             if (groupName != null) {
                 currentPage.append("<tr><td class=\"lbl\">Group</td><td class=\"sep\">:</td><td class=\"val\"><b>").append(groupName).append("</b></td></tr>");
             }
 
             currentPage
-                    .append("<tr><td class=\"lbl\">Section</td><td class=\"sep\">:</td><td class=\"val\">").append(sectionLabel).append("</td></tr>");
+                    .append("<tr><td class=\"lbl\">" + region.sectionLabel() + "</td><td class=\"sep\">:</td><td class=\"val\">").append(sectionLabel).append("</td></tr>");
 
             if (roomName != null) {
                 currentPage.append("<tr><td class=\"lbl\">Room</td><td class=\"sep\">:</td><td class=\"val\"><b>").append(roomName).append("</b></td></tr>");

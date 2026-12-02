@@ -1,5 +1,6 @@
 package com.example.academic_service.entity;
 
+import com.example.academic_service.region.SchoolZone;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -24,7 +25,8 @@ public class AdmissionApplication {
     public static final String REJECTED = "REJECTED";
 
     /** Times are stored as Dhaka wall-clock time whatever the server's zone (the container runs in UTC). */
-    public static final ZoneId DHAKA = ZoneId.of("Asia/Dhaka");
+    /** The school's time zone (was fixed to Asia/Dhaka); kept as a name for the old call sites. */
+    public static ZoneId zone() { return SchoolZone.get(); }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -163,7 +165,7 @@ public class AdmissionApplication {
     private LocalDateTime reviewedAt;
 
     @Column(name = "created_at", nullable = false, updatable = false)
-    private LocalDateTime createdAt = LocalDateTime.now(DHAKA);
+    private LocalDateTime createdAt = LocalDateTime.now(SchoolZone.get());
 
     // Online admission form fee (2026-11-23): paid by bKash, verified by the office before approval.
     public static final String PAY_NONE = "NONE";           // no fee for this class

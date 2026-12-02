@@ -1,5 +1,6 @@
 package com.example.academic_service.service;
 
+import com.example.academic_service.region.SchoolZone;
 import com.example.academic_service.entity.AcademicYear;
 import com.example.academic_service.entity.AdmissionApplication;
 import com.example.academic_service.entity.Class;
@@ -189,7 +190,7 @@ public class AdmissionApplicationService {
 
         a.setPhotoUrl(savePhoto(photo));
         AdmissionApplication saved = repository.save(a);
-        saved.setApplicationNo(LocalDate.now(AdmissionApplication.DHAKA).getYear() + String.format("%05d", saved.getId()));
+        saved.setApplicationNo(LocalDate.now(SchoolZone.get()).getYear() + String.format("%05d", saved.getId()));
         repository.save(saved);
         log.info("Admission application {} received for class {}", saved.getApplicationNo(), cls.getName());
         return Map.of("applicationNo", saved.getApplicationNo());
@@ -274,7 +275,7 @@ public class AdmissionApplicationService {
         a.setStatus(status);
         a.setReviewNote(note == null || note.isBlank() ? null : truncate(note.trim(), 500));
         a.setReviewedBy(reviewer);
-        a.setReviewedAt(LocalDateTime.now(AdmissionApplication.DHAKA));
+        a.setReviewedAt(LocalDateTime.now(SchoolZone.get()));
         repository.save(a);
         return get(id);
     }
@@ -440,7 +441,7 @@ public class AdmissionApplicationService {
         if (s == null) throw bad("Date of birth cannot be empty");
         try {
             LocalDate d = LocalDate.parse(s);
-            if (d.getYear() < 1970 || d.isAfter(LocalDate.now(AdmissionApplication.DHAKA)))
+            if (d.getYear() < 1970 || d.isAfter(LocalDate.now(SchoolZone.get())))
                 throw bad("Please enter a valid date of birth");
             return d;
         } catch (DateTimeParseException e) {

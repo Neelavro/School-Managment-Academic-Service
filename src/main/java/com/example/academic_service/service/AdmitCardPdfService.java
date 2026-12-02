@@ -1,5 +1,7 @@
 package com.example.academic_service.service;
 
+import com.example.academic_service.region.Region;
+import com.example.academic_service.region.RegionService;
 import com.example.academic_service.dto.EnrollmentResponseDto;
 import com.example.academic_service.dto.admit_card_dtos.AdmitCardAllocationDto;
 import com.example.academic_service.dto.admit_card_dtos.AdmitCardRoutineResponseDto;
@@ -620,7 +622,7 @@ public class AdmitCardPdfService {
                 + "<li>Examinees must enter the exam hall at least 15 minutes before the exam starts.</li>"
                 + "</ol></div>"
                 + "<div class=\"sig-group\">"
-                + "<div class=\"sig\">_________________<br>Class Teacher</div>"
+                + "<div class=\"sig\">_________________<br>" + classTeacherLabel() + "</div>"
                 + (signatureBase64.isEmpty()
                     ? "<div class=\"sig\">_________________<br>Principal</div>"
                     : "<div class=\"sig\"><img src=\"" + signatureBase64
@@ -776,7 +778,7 @@ public class AdmitCardPdfService {
                 + "<li>Examinees must enter the exam hall at least 15 minutes before the exam starts.</li>"
                 + "</ol></div>"
                 + "<div class=\"sig-group\">"
-                + "<div class=\"sig\">_________________<br>Class Teacher</div>"
+                + "<div class=\"sig\">_________________<br>" + classTeacherLabel() + "</div>"
                 + (signatureBase64.isEmpty()
                     ? "<div class=\"sig\">_________________<br>Principal</div>"
                     : "<div class=\"sig\"><img src=\"" + signatureBase64
@@ -891,5 +893,10 @@ public class AdmitCardPdfService {
                 + ".ac-instruction { font-size:12px; flex:1; }"
                 + ".sig-group { display:flex; gap:24px; align-items:flex-end; flex-shrink:0; }"
                 + ".sig { text-align:center; font-size:12px; }";
+    }
+
+    /** "Class Teacher" (Bangladesh) or "Form Tutor" (UK), from the region settings. */
+    private String classTeacherLabel() {
+        return RegionService.resolve(systemSettingsService.getSettings()).classTeacherLabel();
     }
 }
