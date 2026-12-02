@@ -3,6 +3,7 @@ package com.example.academic_service.service;
 import com.example.academic_service.dto.result_dtos.AnnualProgressReportData;
 import com.example.academic_service.entity.GradingPolicy;
 import com.example.academic_service.entity.SystemSettings;
+import com.example.academic_service.repository.ClassRepository;
 import com.example.academic_service.repository.GradingPolicyRepository;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -40,7 +41,7 @@ class GrandFinalPublishDataTest {
         when(attendance.daysFor(anyList(), anyList())).thenReturn(Map.of());
 
         List<ProgressReportPdfService.GrandFinalStudent> stored =
-                new ProgressReportPdfService(results, settings, policies, null, attendance).grandFinalForPublish(5, 9);
+                new ProgressReportPdfService(results, settings, policies, mock(ClassRepository.class), null, attendance).grandFinalForPublish(5, 9);
 
         assertEquals(1, stored.size());
         ProgressReportPdfService.GrandFinalStudent g = stored.get(0);
