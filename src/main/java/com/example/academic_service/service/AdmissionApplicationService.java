@@ -1,5 +1,6 @@
 package com.example.academic_service.service;
 
+import com.example.academic_service.region.Phones;
 import com.example.academic_service.region.SchoolZone;
 import com.example.academic_service.entity.AcademicYear;
 import com.example.academic_service.entity.AdmissionApplication;
@@ -420,7 +421,7 @@ public class AdmissionApplicationService {
     }
 
     private static String mobile(String s, String label) {
-        if (!s.matches("01\\d{9}")) throw bad(label + " must be 11 digits starting with 01");
+        if (!Phones.isValidMobile(s)) throw bad(Phones.mobileError(label));
         return s;
     }
 

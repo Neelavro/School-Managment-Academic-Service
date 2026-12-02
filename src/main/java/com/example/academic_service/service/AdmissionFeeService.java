@@ -1,5 +1,6 @@
 package com.example.academic_service.service;
 
+import com.example.academic_service.region.Phones;
 import com.example.academic_service.region.SchoolZone;
 import com.example.academic_service.entity.*;
 import com.example.academic_service.entity.Class;
@@ -210,13 +211,13 @@ public class AdmissionFeeService {
             return;
         }
         String trx = trxId == null ? "" : trxId.trim().toUpperCase();
-        if (trx.isEmpty()) throw bad("bKash Transaction ID cannot be empty");
-        if (!trx.matches("[A-Z0-9]{6,30}")) throw bad("bKash Transaction ID should be letters and numbers only");
+        if (trx.isEmpty()) throw bad(Phones.paymentRefLabel() + " cannot be empty");
+        if (!trx.matches("[A-Z0-9]{6,30}")) throw bad(Phones.paymentRefLabel() + " should be letters and numbers only");
         if (applicationRepo.existsByPaymentTrxIdAndPaymentStatusNot(trx, AdmissionApplication.PAY_REJECTED)) {
-            throw bad("This bKash Transaction ID was already used on another application");
+            throw bad("This " + Phones.paymentRefLabel() + " was already used on another application");
         }
         String from = sender == null ? "" : sender.trim();
-        if (!from.matches("01[0-9]{9}")) throw bad("The bKash number you paid from should be 11 digits starting with 01");
+        if (!Phones.isValidMobile(from)) throw bad(Phones.mobileError(Phones.payerNumberLabel()));
         a.setFeeAmount(q.amount());
         a.setFeePackageId(q.packageId());
         a.setPaymentTrxId(trx);
@@ -279,13 +280,13 @@ public class AdmissionFeeService {
         if (a.getFeeAmount() == null || a.getFeeAmount().signum() <= 0) throw bad("This application has no form fee");
         if (AdmissionApplication.PAY_VERIFIED.equals(a.getPaymentStatus())) throw bad("The payment is already verified");
         String trx = trxId == null ? "" : trxId.trim().toUpperCase();
-        if (!trx.matches("[A-Z0-9]{6,30}")) throw bad("bKash Transaction ID should be letters and numbers only");
+        if (!trx.matches("[A-Z0-9]{6,30}")) throw bad(Phones.paymentRefLabel() + " should be letters and numbers only");
         if (!trx.equals(a.getPaymentTrxId()) && applicationRepo.existsByPaymentTrxIdAndPaymentStatusNot(trx, AdmissionApplication.PAY_REJECTED)) {
-            throw bad("This bKash Transaction ID was already used on another application");
+            throw bad("This " + Phones.paymentRefLabel() + " was already used on another application");
         }
         a.setPaymentTrxId(trx);
         if (sender != null && !sender.isBlank()) {
-            if (!sender.trim().matches("01[0-9]{9}")) throw bad("The sender number should be 11 digits starting with 01");
+            if (!Phones.isValidMobile(sender.trim())) throw bad(Phones.mobileError("The sender number"));
             a.setPaymentSender(sender.trim());
         }
         a.setPaymentStatus(AdmissionApplication.PAY_SUBMITTED);

@@ -86,6 +86,7 @@ public class RegionService {
     }
 
     private static void applyZone(Region r) {
+        Phones.setRegion(r);
         try { SchoolZone.set(ZoneId.of(r.timeZone())); }
         catch (DateTimeException e) { log.warn("Region: bad time zone {}", r.timeZone()); }
     }
