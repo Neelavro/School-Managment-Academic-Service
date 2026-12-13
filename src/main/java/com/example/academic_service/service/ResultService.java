@@ -1897,7 +1897,10 @@ public class ResultService {
 
         // Each exam's own result for the summary table: the per-exam progress report's numbers.
         // Loaded for the whole group (not the filtered students) because the Grand Final positions
-        // rank everyone. An exam counts for a student only if they sat at least one paper in it.
+        // rank everyone. An exam counts for a student if they sat at least one paper in it or were marked
+        // ABSENT / EXPELLED in it (user, 2026-12-13: a student absent from the whole annual exam failed it, so the
+        // Grand Final fails too and the average takes that exam as 0). Exams with nothing entered for the student
+        // (not held yet, or admitted later) still don't count.
         Map<Integer, Map<Long, ProgressReportData.StudentReport>> examSummaries = new LinkedHashMap<>();
         Map<Long, List<ProgressReportData.StudentReport>> satExams = new HashMap<>();
         for (AnnualResultResponse.RoutineInfo ri : annual.getRoutines()) {
@@ -1906,9 +1909,7 @@ public class ResultService {
                         null, null, groupId, null, null);
                 Map<Long, ProgressReportData.StudentReport> byStudent = new HashMap<>();
                 for (ProgressReportData.StudentReport sr : pr.getStudents()) {
-                    boolean sat = sr.getSubjectResults() != null
-                            && sr.getSubjectResults().stream().anyMatch(ProgressReportData.SubjectResult::isAppeared);
-                    if (sat) satExams.computeIfAbsent(sr.getEnrollmentId(), k -> new ArrayList<>()).add(sr);
+                    if (countsForGrandFinal(sr)) satExams.computeIfAbsent(sr.getEnrollmentId(), k -> new ArrayList<>()).add(sr);
                     sr.setSubjectResults(null);
                     byStudent.put(sr.getEnrollmentId(), sr);
                 }
@@ -1929,6 +1930,12 @@ public class ResultService {
         data.setComponentMarks(bundle.markMap);
         data.setDetails(details);
         return data;
+    }
+
+    /** An exam counts toward a student's Grand Final once any paper of it has a mark or an ABSENT / EXPELLED entry. */
+    static boolean countsForGrandFinal(ProgressReportData.StudentReport sr) {
+        return sr.getSubjectResults() != null
+                && sr.getSubjectResults().stream().anyMatch(x -> x.isAppeared() || x.getStatus() != null);
     }
 
     /**
