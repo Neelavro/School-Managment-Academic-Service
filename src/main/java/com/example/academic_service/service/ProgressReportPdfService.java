@@ -650,8 +650,11 @@ public class ProgressReportPdfService {
                 + ".land .gf-summary .exam { width: 19%; text-align: left; }"
                 + ".land .gf-info td { white-space: nowrap; }"
                 + ".land .bismillah { font-size: 12pt; }"
-                + ".land .gf-summary tr.grand td { font-weight: 700; }"
-                + ".land .gf-summary td.failed { color: #C2185B; font-weight: 600; }"
+                // The Grand Final row stands out (user, 2026-12-13): solid yellow fill, heavier top rule, bigger text.
+                + ".land .gf-summary tr.grand td { font-weight: 700; font-size: 8.5pt; background: #FFE38A; color: #000;"
+                + " padding-top: 2px; padding-bottom: 2px; border-top: 1.6px solid #000; }"
+                + ".land .gf-summary td.failed, .land .gf-summary tr.grand td.failed { color: #C2185B; font-weight: 600; }"
+                + ".land .gf-summary tr.grand td.failed { font-weight: 700; }"
                 + ".land .grading { font-size: 6.5pt; }"
                 + ".land .grading th, .land .grading td { padding: 0 3px; }"
                 + ".land .marks { margin-top: 1.5mm; font-size: 8pt; }"

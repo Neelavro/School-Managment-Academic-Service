@@ -45,6 +45,42 @@ class GrandFinalAverageTest {
         assertNull(gf.get(4L), "no exam sat: no Grand Final");
     }
 
+    @Test
+    void anExamMarkedAbsentFailsTheGrandFinalAndCountsAsZero() {
+        // Sample LRDM transcript: Model Test 486, Half Yearly 489, absent from every Annual paper (Failed, 5 subjects).
+        ProgressReportData.StudentReport annual = exam(0, 0.0, false, 5);
+        annual.setSubjectResults(List.of(paper(false, "ABSENT"), paper(false, "ABSENT")));
+        ProgressReportData.StudentReport model = exam(486, 5.0, true, 0);
+        model.setSubjectResults(List.of(paper(true, null)));
+        ProgressReportData.StudentReport notHeld = exam(0, 0.0, false, 2);
+        notHeld.setSubjectResults(List.of(paper(false, null), paper(false, null)));
+
+        assertTrue(ResultService.countsForGrandFinal(annual), "absent from the whole exam still counts");
+        assertTrue(ResultService.countsForGrandFinal(model));
+        assertFalse(ResultService.countsForGrandFinal(notHeld), "nothing entered: exam not counted");
+
+        Map<Long, AnnualProgressReportData.GrandFinal> gf = ResultService.buildGrandFinals(
+                List.of(enrollment(1L, 25), enrollment(2L, 26)),
+                Map.of(1L, List.of(model, exam(489, 5.0, true, 0), annual),
+                        2L, List.of(exam(400, 4.0, true, 0))), true, false);
+        AnnualProgressReportData.GrandFinal g = gf.get(1L);
+        assertFalse(g.isPassed());
+        assertEquals(0, new BigDecimal("325").compareTo(g.getTotalMarks()), "(486 + 489 + 0) / 3");
+        assertEquals(0.0, g.getGpa());
+        assertEquals(0.0, g.getGpaWithout4th());
+        assertEquals(5, g.getFailedSubjectCount());
+        assertNull(g.getClassRank());
+        assertNull(g.getSectionRank());
+        assertEquals(1, gf.get(2L).getClassRank());
+    }
+
+    private static ProgressReportData.SubjectResult paper(boolean appeared, String status) {
+        ProgressReportData.SubjectResult s = new ProgressReportData.SubjectResult();
+        s.setAppeared(appeared);
+        s.setStatus(status);
+        return s;
+    }
+
     private static ProgressReportData.StudentReport exam(int total, double gpa, boolean passed, int failed) {
         ProgressReportData.StudentReport r = new ProgressReportData.StudentReport();
         r.setTotalMarks(BigDecimal.valueOf(total));
