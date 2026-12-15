@@ -1932,8 +1932,13 @@ public class ResultService {
         return data;
     }
 
-    /** An exam counts toward a student's Grand Final once any paper of it has a mark or an ABSENT / EXPELLED entry. */
+    /**
+     * An exam counts toward a student's Grand Final when its own result says Failed (user, 2026-12-15: the transcript's
+     * exam row shows Failed, so the Grand Final must fail too, even with nothing entered), or once any paper of it has
+     * a mark or an ABSENT / EXPELLED entry.
+     */
     static boolean countsForGrandFinal(ProgressReportData.StudentReport sr) {
+        if (!sr.isPassed()) return true;
         return sr.getSubjectResults() != null
                 && sr.getSubjectResults().stream().anyMatch(x -> x.isAppeared() || x.getStatus() != null);
     }

@@ -57,7 +57,7 @@ class GrandFinalAverageTest {
 
         assertTrue(ResultService.countsForGrandFinal(annual), "absent from the whole exam still counts");
         assertTrue(ResultService.countsForGrandFinal(model));
-        assertFalse(ResultService.countsForGrandFinal(notHeld), "nothing entered: exam not counted");
+        assertTrue(ResultService.countsForGrandFinal(notHeld), "nothing entered: the exam row says Failed, so it counts");
 
         Map<Long, AnnualProgressReportData.GrandFinal> gf = ResultService.buildGrandFinals(
                 List.of(enrollment(1L, 25), enrollment(2L, 26)),
