@@ -74,6 +74,11 @@ public class ProgressReportData {
         private Integer genderSectionRank;
         private Integer sectionRank;
         private Integer groupRank;
+        /**
+         * No marks in any paper of this exam: "EXPELLED" if a paper is marked expelled, else "ABSENT" (no marks or
+         * marked absent); null when the student has marks. The transcript's exam row prints it.
+         */
+        private String wholeExamStatus;
     }
 
     @Getter

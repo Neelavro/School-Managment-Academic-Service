@@ -510,7 +510,8 @@ public class ProgressReportPdfService {
                             : r.getRoutineBreakdowns().stream()
                                 .filter(b -> rc.getRoutineId().equals(b.getRoutineId())).findFirst().orElse(null);
                     int span = rc.getComponents().size() + 2;
-                    if (rb != null && !rb.isAppeared() && rb.getStatus() != null) {
+                    // No mark for this paper = ABSENT, whether or not ABSENT was entered (user, 2026-12-15).
+                    if (rb != null && !rb.isAppeared()) {
                         tbody.append("<td colspan=\"").append(span).append("\" class=\"status-mark exam-end\">")
                                 .append("EXPELLED".equals(rb.getStatus()) ? "EXPELLED" : "ABSENT").append("</td>");
                         continue;
@@ -559,9 +560,16 @@ public class ProgressReportPdfService {
                 rows.append(summaryRow(nvl(rc.getTitle(), ""), "—", "—", "—", "—", "—", "—", "—", "—", d, false));
                 continue;
             }
+            // No marks in the whole exam: the row says Absent, or Expelled if a paper was marked so (user, 2026-12-15).
+            if (s.getWholeExamStatus() != null) {
+                rows.append(summaryRow(nvl(rc.getTitle(), ""), "—", "—", "—", "—", "—",
+                        "EXPELLED".equals(s.getWholeExamStatus()) ? "Expelled" : "Absent", "—",
+                        String.valueOf(s.getFailedSubjectCount()), d, false));
+                continue;
+            }
             rows.append(summaryRow(nvl(rc.getTitle(), ""), fmtMark(s.getTotalMarks()),
                     resolveGradeNameFromGpa(s.getOverallGpa(), gradingTable), fmtGpa(s.getOverallGpa()),
-                    rank(s.getClassRank()), rank(s.getSectionRank()),
+                    s.isPassed() ? rank(s.getClassRank()) : "—", s.isPassed() ? rank(s.getSectionRank()) : "—",
                     s.isPassed() ? "Passed" : "Failed", fmtGpa(s.getGpaWithout4th()),
                     String.valueOf(s.getFailedSubjectCount()), d, false));
         }
@@ -576,7 +584,8 @@ public class ProgressReportPdfService {
         } else {
             rows.append(summaryRow("Grand Final", fmtMark(g.getTotalMarks()),
                     resolveGradeNameFromGpa(g.getGpa(), gradingTable), fmtGpa(g.getGpa()),
-                    rank(g.getClassRank()), rank(g.getSectionRank()),
+                    // No positions when the Grand Final fails (user, 2026-12-15).
+                    g.isPassed() ? rank(g.getClassRank()) : "—", g.isPassed() ? rank(g.getSectionRank()) : "—",
                     g.isPassed() ? "Passed" : "Failed", fmtGpa(g.getGpaWithout4th()),
                     String.valueOf(g.getFailedSubjectCount()), total, true));
         }
@@ -597,7 +606,7 @@ public class ProgressReportPdfService {
         return "<tr" + (grand ? " class=\"grand\"" : "") + ">"
                 + "<td class=\"exam\">" + exam + "</td><td>" + total + "</td><td>" + letter + "</td><td>" + gpa + "</td>"
                 + (region().showPositions() ? "<td>" + classPos + "</td><td>" + sectionPos + "</td>" : "")
-                + "<td class=\"" + ("Failed".equals(status) ? "failed" : "") + "\">" + status + "</td>"
+                + "<td class=\"" + ("Failed".equals(status) || "Absent".equals(status) || "Expelled".equals(status) ? "failed" : "") + "\">" + status + "</td>"
                 + (region().fourthSubject() ? "<td>" + without4th + "</td>" : "")
                 + "<td>" + failed + "</td>"
                 + "<td>" + days(days.working()) + "</td><td>" + days(days.present()) + "</td><td>" + days(days.absent()) + "</td></tr>";
