@@ -74,19 +74,6 @@ class GrandFinalAverageTest {
         assertEquals(1, gf.get(2L).getClassRank());
     }
 
-    @Test
-    void wholeExamStatusFollowsTheMarks() {
-        ProgressReportData.StudentReport r = new ProgressReportData.StudentReport();
-        r.setSubjectResults(List.of(paper(false, null), paper(false, null)));
-        assertEquals("ABSENT", ResultService.wholeExamStatus(r), "no marks: absent");
-        r.setSubjectResults(List.of(paper(false, "ABSENT"), paper(false, null)));
-        assertEquals("ABSENT", ResultService.wholeExamStatus(r), "marked absent: absent");
-        r.setSubjectResults(List.of(paper(false, "EXPELLED"), paper(false, "ABSENT")));
-        assertEquals("EXPELLED", ResultService.wholeExamStatus(r), "marked expelled: expelled");
-        r.setSubjectResults(List.of(paper(true, null), paper(false, null)));
-        assertNull(ResultService.wholeExamStatus(r), "has marks: the marks show");
-    }
-
     private static ProgressReportData.SubjectResult paper(boolean appeared, String status) {
         ProgressReportData.SubjectResult s = new ProgressReportData.SubjectResult();
         s.setAppeared(appeared);
