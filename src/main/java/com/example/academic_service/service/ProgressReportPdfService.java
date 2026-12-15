@@ -530,13 +530,6 @@ public class ProgressReportPdfService {
                 rows.append(summaryRow(nvl(rc.getTitle(), ""), "—", "—", "—", "—", "—", "—", "—", "—", d, false));
                 continue;
             }
-            // No marks in the whole exam: the row says Absent, or Expelled if a paper was marked so (user, 2026-12-15).
-            if (s.getWholeExamStatus() != null) {
-                rows.append(summaryRow(nvl(rc.getTitle(), ""), "—", "—", "—", "—", "—",
-                        "EXPELLED".equals(s.getWholeExamStatus()) ? "Expelled" : "Absent", "—",
-                        String.valueOf(s.getFailedSubjectCount()), d, false));
-                continue;
-            }
             rows.append(summaryRow(nvl(rc.getTitle(), ""), fmtMark(s.getTotalMarks()),
                     resolveGradeNameFromGpa(s.getOverallGpa(), gradingTable), fmtGpa(s.getOverallGpa()),
                     s.isPassed() ? rank(s.getClassRank()) : "—", s.isPassed() ? rank(s.getSectionRank()) : "—",
@@ -573,7 +566,7 @@ public class ProgressReportPdfService {
         return "<tr" + (grand ? " class=\"grand\"" : "") + ">"
                 + "<td class=\"exam\">" + exam + "</td><td>" + total + "</td><td>" + letter + "</td><td>" + gpa + "</td>"
                 + "<td>" + classPos + "</td><td>" + sectionPos + "</td>"
-                + "<td class=\"" + ("Failed".equals(status) || "Absent".equals(status) || "Expelled".equals(status) ? "failed" : "") + "\">" + status + "</td>"
+                + "<td class=\"" + ("Failed".equals(status) ? "failed" : "") + "\">" + status + "</td>"
                 + "<td>" + without4th + "</td><td>" + failed + "</td>"
                 + "<td>" + days(days.working()) + "</td><td>" + days(days.present()) + "</td><td>" + days(days.absent()) + "</td></tr>";
     }
