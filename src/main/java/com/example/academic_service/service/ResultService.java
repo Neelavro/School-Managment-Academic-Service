@@ -1910,7 +1910,6 @@ public class ResultService {
                 Map<Long, ProgressReportData.StudentReport> byStudent = new HashMap<>();
                 for (ProgressReportData.StudentReport sr : pr.getStudents()) {
                     if (countsForGrandFinal(sr)) satExams.computeIfAbsent(sr.getEnrollmentId(), k -> new ArrayList<>()).add(sr);
-                    sr.setWholeExamStatus(wholeExamStatus(sr));
                     sr.setSubjectResults(null);
                     byStudent.put(sr.getEnrollmentId(), sr);
                 }
@@ -1942,13 +1941,6 @@ public class ResultService {
         if (!sr.isPassed()) return true;
         return sr.getSubjectResults() != null
                 && sr.getSubjectResults().stream().anyMatch(x -> x.isAppeared() || x.getStatus() != null);
-    }
-
-    /** No marks anywhere in the exam: EXPELLED if any paper says so, else ABSENT; null once any paper has marks. */
-    static String wholeExamStatus(ProgressReportData.StudentReport sr) {
-        List<ProgressReportData.SubjectResult> subs = sr.getSubjectResults();
-        if (subs == null || subs.isEmpty() || subs.stream().anyMatch(ProgressReportData.SubjectResult::isAppeared)) return null;
-        return subs.stream().anyMatch(x -> "EXPELLED".equals(x.getStatus())) ? "EXPELLED" : "ABSENT";
     }
 
     /**
