@@ -13,7 +13,14 @@ public final class AuditHelper {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
+    private static final String AUDITED = AuditHelper.class.getName() + ".audited";
+
     private AuditHelper() {}
+
+    /** True when a service already wrote its own audit entry during this request (they all ask for the IP first). */
+    public static boolean isAudited(HttpServletRequest request) {
+        return Boolean.TRUE.equals(request.getAttribute(AUDITED));
+    }
 
     @SuppressWarnings("unchecked")
     public static Long getUserId() {
@@ -33,6 +40,7 @@ public final class AuditHelper {
         try {
             HttpServletRequest req = ((ServletRequestAttributes)
                     RequestContextHolder.currentRequestAttributes()).getRequest();
+            req.setAttribute(AUDITED, true);
             String xff = req.getHeader("X-Forwarded-For");
             return (xff != null && !xff.isBlank()) ? xff.split(",")[0].trim() : req.getRemoteAddr();
         } catch (Exception e) {

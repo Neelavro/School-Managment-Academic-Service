@@ -2,6 +2,7 @@ package com.example.academic_service.service;
 
 import com.example.academic_service.entity.SystemUser;
 import com.example.academic_service.repository.SystemUserRepository;
+import com.example.academic_service.security.PasswordPolicy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -48,10 +49,7 @@ public class PasswordResetService {
         if (phone == null || phone.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Phone is required");
         }
-        if (newPassword == null || newPassword.length() < 6) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Password must be at least 6 characters");
-        }
+        PasswordPolicy.check(newPassword, phone);
         SystemUser user = userRepo.findByPhone(phone.trim()).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "No account found for this phone"));
         if (Boolean.FALSE.equals(user.getIsActive())

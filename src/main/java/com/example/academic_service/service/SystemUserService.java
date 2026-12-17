@@ -4,6 +4,7 @@ import com.example.academic_service.entity.*;
 import com.example.academic_service.repository.*;
 import com.example.academic_service.util.AuditHelper;
 import jakarta.transaction.Transactional;
+import com.example.academic_service.security.PasswordPolicy;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -64,6 +65,7 @@ public class SystemUserService {
     public SystemUser bootstrapSuperAdmin(String phone, String rawPassword) {
         if (userRepository.existsByUserType(UserType.SUPER_ADMIN))
             throw new IllegalStateException("Super admin already exists");
+        PasswordPolicy.check(rawPassword, phone);
         SystemUser user = new SystemUser();
         user.setPhone(phone);
         user.setPasswordHash(passwordEncoder.encode(rawPassword));
@@ -81,9 +83,12 @@ public class SystemUserService {
                                    boolean hasTeacherPortal, boolean hasAdminPortal) {
         Staff staff = staffRepository.findById(staffId)
                 .orElseThrow(() -> new IllegalArgumentException("Staff not found: " + staffId));
+        if (userType == UserType.SUPER_ADMIN && !com.example.academic_service.security.AccessGuard.isSuperAdmin())
+            throw new org.springframework.security.access.AccessDeniedException("Only a super admin can create another super admin");
 
         if (userRepository.existsByPhone(phone))
             throw new IllegalArgumentException("Phone already in use: " + phone);
+        PasswordPolicy.check(rawPassword, phone);
 
         // The portals are exactly what the admin chose: teaching staff no longer get the
         // teacher portal switched on by themselves (user, 2026-10-26).
@@ -174,6 +179,7 @@ public class SystemUserService {
 
     public void changePassword(Long userId, String rawPassword) {
         SystemUser u = getById(userId);
+        PasswordPolicy.check(rawPassword, u.getPhone());
         u.setPasswordHash(passwordEncoder.encode(rawPassword));
         u.setMustResetPassword(false);
         userRepository.save(u);

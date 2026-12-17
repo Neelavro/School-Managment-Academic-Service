@@ -2,7 +2,9 @@ services:
   academic-service:
     build: .
     ports:
-      - "8084:8084"
+      # Never open to the internet: the panel reaches it on this machine, platform-admin through the Docker bridge.
+      - "127.0.0.1:8084:8084"
+      - "172.17.0.1:8084:8084"
     env_file:
       - .env
     environment:

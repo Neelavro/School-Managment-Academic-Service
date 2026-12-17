@@ -111,6 +111,7 @@ public class Student {
     @Column(name = "is_active")
     private Boolean isActive;
 
+    @com.fasterxml.jackson.annotation.JsonIgnore // Never leaves the server, and never accepted from a request.
     @Column(name = "password_hash")
     private String passwordHash;
 

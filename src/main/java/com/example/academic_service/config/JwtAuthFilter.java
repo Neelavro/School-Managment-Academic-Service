@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import com.example.academic_service.repository.SystemUserRepository;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -20,6 +21,7 @@ import java.util.List;
 public class JwtAuthFilter extends OncePerRequestFilter {
 
     private final JwtUtil jwtUtil;
+    private final SystemUserRepository systemUserRepository;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request,
@@ -47,6 +49,13 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         String role = (String) claims.get("role");
         Object userIdRaw = claims.get("userId");
         String userType = (String) claims.get("userType");
+        // The token alone stays valid for hours: ask the database whether a staff account is still allowed in.
+        if (userIdRaw instanceof Number id && !systemUserRepository.mayUseSystem(id.longValue())) {
+            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+            response.setContentType("application/json");
+            response.getWriter().write("{\"message\":\"Your account has been suspended or deactivated\",\"data\":null}");
+            return;
+        }
         Object staffIdRaw = claims.get("staffId");
         String studentSystemId = (String) claims.get("studentSystemId");
 

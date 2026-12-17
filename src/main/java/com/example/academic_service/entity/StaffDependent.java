@@ -1,5 +1,6 @@
 package com.example.academic_service.entity;
 
+import com.example.academic_service.security.EncryptedString;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -31,6 +32,7 @@ public class StaffDependent {
     @Column(name = "dob")
     private LocalDate dob;
 
+    @Convert(converter = EncryptedString.class)
     @Column(name = "nid_number")
     private String nidNumber;
 }

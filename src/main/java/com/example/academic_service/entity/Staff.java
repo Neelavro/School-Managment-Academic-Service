@@ -1,5 +1,6 @@
 package com.example.academic_service.entity;
 
+import com.example.academic_service.security.EncryptedString;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -60,12 +61,14 @@ public class Staff {
     private String nationality;
 
     // ── ID Documents ──────────────────────────────────────────────────────────
+    @Convert(converter = EncryptedString.class)
     @Column(name = "national_id")
     private String nationalId;
 
     @Column(name = "smart_card_number")
     private String smartCardNumber;
 
+    @Convert(converter = EncryptedString.class)
     @Column(name = "birth_reg_number")
     private String birthRegNumber;
 
@@ -140,15 +143,18 @@ public class Staff {
     @Column(name = "bank_branch")
     private String bankBranch;
 
+    @Convert(converter = EncryptedString.class)
     @Column(name = "bank_account_number")
     private String bankAccountNumber;
 
+    @Convert(converter = EncryptedString.class)
     @Column(name = "bank_routing_number")
     private String bankRoutingNumber;
 
     @Column(name = "bkash_number")
     private String bkashNumber;
 
+    @Convert(converter = EncryptedString.class)
     @Column(name = "e_tin")
     private String eTin;
 

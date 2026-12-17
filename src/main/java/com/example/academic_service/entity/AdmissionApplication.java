@@ -1,5 +1,6 @@
 package com.example.academic_service.entity;
 
+import com.example.academic_service.security.EncryptedString;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -67,6 +68,7 @@ public class AdmissionApplication {
     @Column(nullable = false)
     private String nationality;
 
+    @Convert(converter = EncryptedString.class)
     @Column(name = "birth_certificate_no")
     private String birthCertificateNo;
 
@@ -82,6 +84,7 @@ public class AdmissionApplication {
     @Column(name = "father_mobile", nullable = false)
     private String fatherMobile;
 
+    @Convert(converter = EncryptedString.class)
     @Column(name = "father_nid", nullable = false)
     private String fatherNid;
 
@@ -101,6 +104,7 @@ public class AdmissionApplication {
     @Column(name = "mother_mobile", nullable = false)
     private String motherMobile;
 
+    @Convert(converter = EncryptedString.class)
     @Column(name = "mother_nid", nullable = false)
     private String motherNid;
 

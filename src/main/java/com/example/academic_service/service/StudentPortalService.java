@@ -6,6 +6,7 @@ import com.example.academic_service.dto.student_portal_dtos.UpcomingExamDto;
 import com.example.academic_service.entity.*;
 import com.example.academic_service.repository.*;
 import com.example.academic_service.repository.ResultPublicationRepository;
+import com.example.academic_service.security.PasswordPolicy;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -133,6 +134,7 @@ public class StudentPortalService {
         if (hash == null || !passwordEncoder.matches(currentPassword, hash))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Current password is incorrect");
 
+        PasswordPolicy.check(newPassword, studentSystemId);
         student.setPasswordHash(passwordEncoder.encode(newPassword));
         studentRepository.save(student);
         return ApiResponse.success("Password changed successfully", null);
