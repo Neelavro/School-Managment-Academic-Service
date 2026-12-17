@@ -1,5 +1,6 @@
 package com.example.academic_service.service;
 
+import com.example.academic_service.region.Words;
 import com.example.academic_service.region.Region;
 import com.example.academic_service.region.RegionService;
 import com.example.academic_service.dto.EnrollmentResponseDto;
@@ -278,16 +279,15 @@ public class SeatPlanPdfService {
 
             String sectionLabel;
             if (s.getGenderSection() != null) {
-                sectionLabel = s.getGenderSection().getGenderName();
-                if (s.getSection() != null && s.getSection().getSectionName() != null) {
-                    sectionLabel += " - " + s.getSection().getSectionName();
-                }
+                sectionLabel = Words.section(s.getGenderSection().getGenderName(),
+                        s.getSection() != null ? s.getSection().getSectionName() : null);
             } else {
                 sectionLabel = "N/A";
             }
 
             String className = s.getStudentClass() != null ? s.getStudentClass().getName() : "N/A";
-            String shiftName = s.getShift() != null ? s.getShift().getName() : "N/A";
+            String shiftName = s.getShift() != null ? Words.groupTag(s.getShift().getName()) : "N/A";
+            boolean showShift = Words.isBd() || (s.getShift() != null && shiftName != null);
             String groupName = s.getStudentGroup() != null ? s.getStudentGroup().getName() : null;
             String yearName  = s.getAcademicYear() != null ? s.getAcademicYear().getYearName() : "N/A";
             String roll      = s.getClassRoll() != null ? String.valueOf(s.getClassRoll()) : "N/A";
@@ -316,7 +316,7 @@ public class SeatPlanPdfService {
                     .append("<div class=\"top-row\">")
                     .append("<div class=\"photo-frame\">").append(photoTag).append("</div>")
                     .append("<div class=\"exam-bar\">")
-                    .append("<div class=\"exam-bar-title\">Exam Seat Plan</div>")
+                    .append("<div class=\"exam-bar-title\">" + Words.seatPlan() + "</div>")
                     .append("<div class=\"exam-bar-name\">").append(resolvedExamName).append("</div>")
                     .append("</div>")
                     .append("<div class=\"logo-box\">").append(logoTag).append("</div>")
@@ -331,15 +331,15 @@ public class SeatPlanPdfService {
                     .append("<td class=\"lbl\">Student ID</td><td class=\"sep\">:</td><td class=\"val\">").append(s.getStudentSystemId()).append("</td>")
                     .append("<td rowspan=\"").append(rollRowSpan).append("\" class=\"roll-cell\">")
                     .append("<div class=\"roll-box\">")
-                    .append("<div class=\"roll-title\">Roll No.</div>")
+                    .append("<div class=\"roll-title\">" + Words.rollNo() + "</div>")
                     .append("<div class=\"roll-number\">").append(roll).append("</div>")
                     .append("</div>")
                     .append("</td>")
                     .append("</tr>")
-                    .append("<tr><td class=\"lbl\">" + region.classLabel() + " / Shift</td><td class=\"sep\">:</td><td class=\"val\"><b>").append(className).append(" / ").append(shiftName).append("</b></td></tr>");
+                    .append("<tr><td class=\"lbl\">" + region.classLabel() + (showShift ? " / Shift" : "") + "</td><td class=\"sep\">:</td><td class=\"val\"><b>").append(className).append(showShift ? " / " + shiftName : "").append("</b></td></tr>");
 
             if (groupName != null) {
-                currentPage.append("<tr><td class=\"lbl\">Group</td><td class=\"sep\">:</td><td class=\"val\"><b>").append(groupName).append("</b></td></tr>");
+                currentPage.append("<tr><td class=\"lbl\">" + Words.group() + "</td><td class=\"sep\">:</td><td class=\"val\"><b>").append(groupName).append("</b></td></tr>");
             }
 
             currentPage

@@ -1,5 +1,6 @@
 package com.example.academic_service.service;
 
+import com.example.academic_service.region.Words;
 import com.example.academic_service.region.Region;
 import com.example.academic_service.region.RegionService;
 import com.example.academic_service.dto.EnrollmentResponseDto;
@@ -262,20 +263,22 @@ public class IdCardPdfService {
                     .append("<td class=\"val\">").append(s.getStudentClass() != null ? s.getStudentClass().getName() : "N/A").append("</td>")
                     .append("</tr>");
             infoRows.append("<tr>")
-                    .append("<td class=\"lbl\">Roll</td>")
+                    .append("<td class=\"lbl\">" + Words.roll() + "</td>")
                     .append("<td class=\"sep\">:</td>")
                     .append("<td class=\"val\">").append(s.getClassRoll() != null ? s.getClassRoll() : "N/A").append("</td>")
                     .append("</tr>");
-            infoRows.append("<tr>")
-                    .append("<td class=\"lbl\">Shift</td>")
-                    .append("<td class=\"sep\">:</td>")
-                    .append("<td class=\"val\">").append(s.getShift() != null ? s.getShift().getName() : "N/A").append("</td>")
-                    .append("</tr>");
-            if (s.getGenderSection() != null) {
-                String sectionLabel = s.getGenderSection().getGenderName();
-                if (s.getSection() != null && s.getSection().getSectionName() != null) {
-                    sectionLabel += " - " + s.getSection().getSectionName();
-                }
+            String shiftName = s.getShift() != null ? Words.groupTag(s.getShift().getName()) : null;
+            if (Words.isBd() || shiftName != null) {
+                infoRows.append("<tr>")
+                        .append("<td class=\"lbl\">Shift</td>")
+                        .append("<td class=\"sep\">:</td>")
+                        .append("<td class=\"val\">").append(s.getShift() != null ? s.getShift().getName() : "N/A").append("</td>")
+                        .append("</tr>");
+            }
+            String sectionLabel = Words.section(
+                    s.getGenderSection() != null ? s.getGenderSection().getGenderName() : null,
+                    s.getSection() != null ? s.getSection().getSectionName() : null);
+            if (s.getGenderSection() != null && !sectionLabel.isEmpty()) {
                 infoRows.append("<tr>")
                         .append("<td class=\"lbl\">").append(region.sectionLabel()).append("</td>")
                         .append("<td class=\"sep\">:</td>")
@@ -284,13 +287,13 @@ public class IdCardPdfService {
             }
             if (s.getStudentGroup() != null) {
                 infoRows.append("<tr>")
-                        .append("<td class=\"lbl\">Group</td>")
+                        .append("<td class=\"lbl\">" + Words.group() + "</td>")
                         .append("<td class=\"sep\">:</td>")
                         .append("<td class=\"val\">").append(s.getStudentGroup().getName()).append("</td>")
                         .append("</tr>");
             }
             infoRows.append("<tr>")
-                    .append("<td class=\"lbl\">Year</td>")
+                    .append("<td class=\"lbl\">" + Words.academicYear() + "</td>")
                     .append("<td class=\"sep\">:</td>")
                     .append("<td class=\"val\">").append(s.getAcademicYear() != null ? s.getAcademicYear().getYearName() : "N/A").append("</td>")
                     .append("</tr>");
@@ -320,7 +323,7 @@ public class IdCardPdfService {
                     .append("<div class=\"sig-area\">")
                     .append(sigTag)
                     .append("<div class=\"sig-line\"></div>")
-                    .append("<div class=\"principal-label\">PRINCIPAL</div>")
+                    .append("<div class=\"principal-label\">" + Words.principal().toUpperCase() + "</div>")
                     .append("</div>")
                     .append("</div>")
                     .append("<div class=\"card-footer\"></div>")

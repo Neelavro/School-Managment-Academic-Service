@@ -1,5 +1,6 @@
 package com.example.academic_service.dto.student_portal_dtos;
 
+import com.example.academic_service.region.Words;
 import com.example.academic_service.entity.Enrollment;
 import com.example.academic_service.entity.Student;
 import lombok.Getter;
@@ -97,6 +98,8 @@ public class StudentPortalProfileDto {
     }
 
     private static String buildAddress(String holding, String road, String thana, String district) {
+        // Outside Bangladesh the same columns hold town (district) and postcode (thana), written in that order.
+        if (!Words.isBd()) { String town = district; district = thana; thana = town; }
         StringBuilder sb = new StringBuilder();
         if (holding != null && !holding.isBlank()) sb.append(holding).append(", ");
         if (road != null && !road.isBlank()) sb.append(road).append(", ");

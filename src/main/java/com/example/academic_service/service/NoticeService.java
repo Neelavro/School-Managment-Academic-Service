@@ -1,5 +1,6 @@
 package com.example.academic_service.service;
 
+import com.example.academic_service.region.Words;
 import com.example.academic_service.region.SchoolZone;
 import com.example.academic_service.entity.AdmissionApplication;
 import com.example.academic_service.entity.Notice;
@@ -118,7 +119,7 @@ public class NoticeService {
     private void apply(Notice n, Map<String, Object> body) {
         n.setTitleBn(text(body, "titleBn", 300));
         n.setTitleEn(text(body, "titleEn", 300));
-        if (n.getTitleBn() == null && n.getTitleEn() == null) throw bad("Write a title in Bangla or English");
+        if (n.getTitleBn() == null && n.getTitleEn() == null) throw bad(Words.isBd() ? "Write a title in Bangla or English" : "Write a title");
         n.setBodyBn(text(body, "bodyBn", 20000));
         n.setBodyEn(text(body, "bodyEn", 20000));
         String date = text(body, "date", 10);

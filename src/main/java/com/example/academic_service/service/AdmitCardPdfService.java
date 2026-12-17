@@ -1,5 +1,6 @@
 package com.example.academic_service.service;
 
+import com.example.academic_service.region.Words;
 import com.example.academic_service.region.Region;
 import com.example.academic_service.region.RegionService;
 import com.example.academic_service.dto.EnrollmentResponseDto;
@@ -564,9 +565,7 @@ public class AdmitCardPdfService {
                 ? "<div style=\"font-size:12px;color:#888;\">LOGO</div>"
                 : "<img src=\"" + logoBase64 + "\" style=\"width:68px;height:68px;object-fit:contain;\">";
 
-        String sectionLabel = nvl(data.genderSectionName, "");
-        if (data.sectionName != null && !data.sectionName.isBlank())
-            sectionLabel += (sectionLabel.isEmpty() ? "" : " - ") + data.sectionName;
+        String sectionLabel = Words.section(data.genderSectionName, data.sectionName);
 
         List<AdmitCardSessionDto> sessions = new ArrayList<>(data.sessions);
         sessions.sort(SCHEDULE_ORDER);
@@ -598,7 +597,7 @@ public class AdmitCardPdfService {
                 + "<div class=\"ac-exam-section\">"
                 + "<div class=\"ac-exam-box\">" + examLabel + "</div>"
                 + "<div class=\"ac-session-info\">" + sessionLabel + "</div>"
-                + "<div class=\"ac-admit-badge\">ADMIT CARD</div>"
+                + "<div class=\"ac-admit-badge\">" + Words.admitCard() + "</div>"
                 + "</div>"
                 + "<hr class=\"ac-divider-line\">"
                 + "<div class=\"ac-info\">"
@@ -607,7 +606,7 @@ public class AdmitCardPdfService {
                 + infoRow("Student's Name", "<b>" + name + "</b>")
                 + "</table>"
                 + "<table class=\"info-table\">"
-                + infoRow("Roll",          data.classRoll != null ? data.classRoll.toString() : "N/A")
+                + infoRow(Words.roll(),    data.classRoll != null ? data.classRoll.toString() : "N/A")
                 + infoRow("Parent Mobile", phone)
                 + "</table>"
                 + "</div>"
@@ -624,10 +623,10 @@ public class AdmitCardPdfService {
                 + "<div class=\"sig-group\">"
                 + "<div class=\"sig\">_________________<br>" + classTeacherLabel() + "</div>"
                 + (signatureBase64.isEmpty()
-                    ? "<div class=\"sig\">_________________<br>Principal</div>"
+                    ? "<div class=\"sig\">_________________<br>" + Words.principal() + "</div>"
                     : "<div class=\"sig\"><img src=\"" + signatureBase64
                         + "\" style=\"height:28px;object-fit:contain;\"><br>"
-                        + "<div style=\"border-top:1px solid #333;padding-top:2px;\">Principal</div></div>")
+                        + "<div style=\"border-top:1px solid #333;padding-top:2px;\">" + Words.principal() + "</div></div>")
                 + "</div>"
                 + "</div>"
                 + "</div>"
@@ -719,9 +718,7 @@ public class AdmitCardPdfService {
                 ? "<div style=\"font-size:12px;color:#888;\">LOGO</div>"
                 : "<img src=\"" + logoBase64 + "\" style=\"width:68px;height:68px;object-fit:contain;\">";
 
-        String sectionLabel = nvl(data.genderSectionName, "");
-        if (data.sectionName != null && !data.sectionName.isBlank())
-            sectionLabel += (sectionLabel.isEmpty() ? "" : " - ") + data.sectionName;
+        String sectionLabel = Words.section(data.genderSectionName, data.sectionName);
 
         List<AdmitCardSessionDto> sessions = new ArrayList<>(data.sessions);
         sessions.sort(SCHEDULE_ORDER);
@@ -752,7 +749,7 @@ public class AdmitCardPdfService {
                 + "<div class=\"ac-exam-section\">"
                 + "<div class=\"ac-exam-box\">" + examLabel + "</div>"
                 + "<div class=\"ac-session-info\">" + sessionLabel + "</div>"
-                + "<div class=\"ac-admit-badge\">ADMIT CARD</div>"
+                + "<div class=\"ac-admit-badge\">" + Words.admitCard() + "</div>"
                 + "</div>"
                 + "<hr class=\"ac-divider-line\">"
                 + "<div class=\"ac-info\">"
@@ -761,7 +758,7 @@ public class AdmitCardPdfService {
                 + infoRow("Student's Name", "<b>" + name + "</b>")
                 + "</table>"
                 + "<table class=\"info-table\">"
-                + infoRow("Roll",          data.classRoll != null ? data.classRoll.toString() : "N/A")
+                + infoRow(Words.roll(),    data.classRoll != null ? data.classRoll.toString() : "N/A")
                 + infoRow("Parent Mobile", phone)
                 + "</table>"
                 + "</div>"
@@ -780,10 +777,10 @@ public class AdmitCardPdfService {
                 + "<div class=\"sig-group\">"
                 + "<div class=\"sig\">_________________<br>" + classTeacherLabel() + "</div>"
                 + (signatureBase64.isEmpty()
-                    ? "<div class=\"sig\">_________________<br>Principal</div>"
+                    ? "<div class=\"sig\">_________________<br>" + Words.principal() + "</div>"
                     : "<div class=\"sig\"><img src=\"" + signatureBase64
                         + "\" style=\"height:28px;object-fit:contain;\"><br>"
-                        + "<div style=\"border-top:1px solid #333;padding-top:2px;\">Principal</div></div>")
+                        + "<div style=\"border-top:1px solid #333;padding-top:2px;\">" + Words.principal() + "</div></div>")
                 + "</div>"
                 + "</div>"
                 + "</div>"

@@ -1,5 +1,6 @@
 package com.example.academic_service.service;
 
+import com.example.academic_service.region.Words;
 import com.example.academic_service.dto.result_dtos.AnnualProgressReportData;
 import com.example.academic_service.dto.result_dtos.AnnualResultResponse;
 import com.example.academic_service.dto.result_dtos.ProgressReportData;
@@ -372,7 +373,7 @@ public class ProgressReportPdfService {
                 : "<img src=\"" + logoBase64 + "\" style=\"width:13mm;height:13mm;object-fit:contain;border-radius:50%;border:1.5px solid #0F6E56;\">";
 
         String classLabel = annual.getClassName();
-        String sectionParts = joinNonBlank(" | ", student.getGenderSectionName(), student.getSectionName());
+        String sectionParts = joinNonBlank(" | ", Words.groupTag(student.getGenderSectionName()), student.getSectionName());
         if (!sectionParts.isEmpty()) classLabel += " — " + sectionParts;
 
         String motherPhone = details != null ? details.getMotherPhone() : null;
@@ -388,7 +389,7 @@ public class ProgressReportPdfService {
                 + "<div class=\"address\">" + address + "</div>"
                 + "<div class=\"logo-wrap\">" + logoTag + "</div>"
                 + "<div class=\"stamp\">PROGRESS REPORT</div>"
-                + "<div class=\"stamp-sub\">" + joinNonBlank(" - ", "GRAND FINAL", nvl(annual.getAcademicYearName(), "")) + "</div>"
+                + "<div class=\"stamp-sub\">" + joinNonBlank(" - ", Words.grandFinal(), nvl(annual.getAcademicYearName(), "")) + "</div>"
                 + "</div>"
                 + "<div class=\"gf-grading\">" + buildGradingTableHtml(gradingTable) + "</div>"
                 + "</div>";
@@ -396,10 +397,10 @@ public class ProgressReportPdfService {
         String infoHtml = "<div class=\"gf-info\"><table>"
                 + infoRow("Name of Student", nvl(student.getStudentName(), "N/A"), "lbl-d", "v-blue")
                 + infoRow("Student ID",      nvl(student.getStudentSystemId(), "N/A"), "lbl-p", "v-blue")
-                + infoRow("Roll No.",        student.getClassRoll() != null ? String.valueOf(student.getClassRoll()) : "N/A", "lbl-p", "v-blue")
+                + infoRow(Words.rollNo(),    student.getClassRoll() != null ? String.valueOf(student.getClassRoll()) : "N/A", "lbl-p", "v-blue")
                 + "</table><table>"
                 + infoRow(region().classLabel(), classLabel, "lbl-b", "v-blue")
-                + infoRow("Group",           nvl(student.getGroupName(), "N/A"), "lbl-r", "v-blue")
+                + infoRow(Words.group(),     nvl(student.getGroupName(), "N/A"), "lbl-r", "v-blue")
                 + infoRow("Year/Session",    nvl(annual.getAcademicYearName(), "N/A"), "lbl-g", "v-blue")
                 + "</table><table>"
                 + infoRow("Phone No.",       contactPhone, "lbl-g", "v-blue")
@@ -419,12 +420,12 @@ public class ProgressReportPdfService {
                 + "<div><div class=\"sig-line\">" + classTeacherSig() + "</div></div>"
                 + "<div>"
                 + (signatureBase64.isEmpty() ? "" : "<img src=\"" + signatureBase64 + "\" style=\"height:24px;object-fit:contain;display:block;margin:0 auto;\">")
-                + "<div class=\"sig-line\">PRINCIPAL</div>"
+                + "<div class=\"sig-line\">" + Words.principal().toUpperCase() + "</div>"
                 + "</div>"
                 + "</div>";
 
         String footerHtml = "<div class=\"footer\">"
-                + "<div>Powered by Technonix</div>"
+                + "<div>Powered by " + Words.poweredBy() + "</div>"
                 + "<div>Date of Publication: " + LocalDate.now().format(DateTimeFormatter.ofPattern("dd MMM yyyy")) + "</div>"
                 + "</div>";
 
@@ -705,7 +706,7 @@ public class ProgressReportPdfService {
 
         String classLabel = data.getClassName();
         String sectionParts = joinNonBlank(" | ",
-                student.getGenderSectionName(), student.getSectionName());
+                Words.groupTag(student.getGenderSectionName()), student.getSectionName());
         if (!sectionParts.isEmpty()) classLabel += " — " + sectionParts;
 
         // Header
@@ -740,11 +741,11 @@ public class ProgressReportPdfService {
                 + infoRow("Name of Student", nvl(student.getStudentName(), "N/A"), "lbl-d", "v-blue")
                 + infoRow("Phone No.",       contactPhone, "lbl-g", "v-blue")
                 + infoRow("Student ID",      nvl(student.getStudentSystemId(), "N/A"), "lbl-p", "v-blue")
-                + infoRow("Roll No.",        student.getClassRoll() != null ? String.valueOf(student.getClassRoll()) : "N/A", "lbl-p", "v-blue")
+                + infoRow(Words.rollNo(),    student.getClassRoll() != null ? String.valueOf(student.getClassRoll()) : "N/A", "lbl-p", "v-blue")
                 + infoRow(region().classLabel(), classLabel, "lbl-b", "v-blue")
                 + "</table>"
                 + "<table>"
-                + (student.getGroupName() != null ? infoRow("Group", student.getGroupName(), "lbl-r", "v-red") : "")
+                + (student.getGroupName() != null ? infoRow(Words.group(), student.getGroupName(), "lbl-r", "v-red") : "")
                 + "</table>"
                 + "</div>";
 
@@ -763,13 +764,13 @@ public class ProgressReportPdfService {
                 + "<div>"
                 + (signatureBase64.isEmpty() ? "" : "<div class=\"sig-name\" style=\"font-family:'Brush Script MT',cursive;font-style:italic;color:#013E5B;font-size:14pt;margin-bottom:1mm;\">&nbsp;</div>")
                 + (signatureBase64.isEmpty() ? "" : "<img src=\"" + signatureBase64 + "\" style=\"height:28px;object-fit:contain;display:block;margin:0 auto;\">")
-                + "<div class=\"sig-line\">PRINCIPAL</div>"
+                + "<div class=\"sig-line\">" + Words.principal().toUpperCase() + "</div>"
                 + "</div>"
                 + "</div>";
 
         // Footer
         String footerHtml = "<div class=\"footer\">"
-                + "<div>Powered by Technonix</div>"
+                + "<div>Powered by " + Words.poweredBy() + "</div>"
                 + "<div>Date of Publication: " + LocalDate.now().format(DateTimeFormatter.ofPattern("dd MMM yyyy")) + "</div>"
                 + "</div>";
 

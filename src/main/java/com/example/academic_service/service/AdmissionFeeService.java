@@ -1,5 +1,6 @@
 package com.example.academic_service.service;
 
+import com.example.academic_service.region.Words;
 import com.example.academic_service.region.Phones;
 import com.example.academic_service.region.SchoolZone;
 import com.example.academic_service.entity.*;
@@ -130,12 +131,12 @@ public class AdmissionFeeService {
     public Map<String, Object> updateSettings(String bkashNumber, Long accountId, String instructions) {
         AdmissionFeeSettings s = settings();
         String number = bkashNumber == null ? null : bkashNumber.trim();
-        if (number != null && !number.isEmpty() && !number.matches("[0-9+\\- ]{6,30}")) throw bad("Enter the bKash number in digits");
+        if (number != null && !number.isEmpty() && !number.matches("[0-9+\\- ]{6,30}")) throw bad(Words.isBd() ? "Enter the bKash number in digits" : "Enter the payment number in digits");
         s.setBkashNumber(number == null || number.isEmpty() ? null : number);
         if (accountId != null) {
             ChartOfAccount a = coaRepo.findById(accountId).orElseThrow(() -> bad("That account no longer exists"));
             if (a.getAccountType() != AccountType.ASSET || Boolean.TRUE.equals(a.getIsGroup())) {
-                throw bad("Choose a non-group Asset account (where the money is kept, e.g. bKash)");
+                throw bad("Choose a non-group Asset account (where the money is kept, e.g. " + (Words.isBd() ? "bKash" : "the bank account") + ")");
             }
         }
         s.setAccountId(accountId);
@@ -247,7 +248,7 @@ public class AdmissionFeeService {
                 a.getPaymentSender(),
                 a.getFeePackageId(),
                 null,
-                "Online admission form fee · bKash TrxID " + a.getPaymentTrxId(),
+                "Online admission form fee · " + (Words.isBd() ? "bKash TrxID " : "payment reference ") + a.getPaymentTrxId(),
                 lines.stream().map(l -> new OtherReceiptService.LineRequest(l.feeCategoryId(), l.amount())).toList()),
                 by, settings().getAccountId());
         a.setPaymentStatus(AdmissionApplication.PAY_VERIFIED);

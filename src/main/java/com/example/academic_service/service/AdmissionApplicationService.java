@@ -1,5 +1,6 @@
 package com.example.academic_service.service;
 
+import com.example.academic_service.region.Words;
 import com.example.academic_service.region.Phones;
 import com.example.academic_service.region.SchoolZone;
 import com.example.academic_service.entity.AcademicYear;
@@ -67,6 +68,11 @@ public class AdmissionApplicationService {
     private static final Set<String> NATIONALITIES = Set.of("Bangladeshi", "Others");
     private static final Set<String> GUARDIAN_TYPES = Set.of("Father", "Mother", "Other");
 
+    /** A UK school's kinds of place. Its form asks only what the School Admissions Code allows (see submitUk). */
+    public static final List<String> UK_CATEGORIES = List.of("Day pupil", "Boarder", "Day pupil with wraparound care");
+
+    private static List<String> categories() { return Words.isBd() ? CATEGORIES : UK_CATEGORIES; }
+
     private final AdmissionApplicationRepository repository;
     private final ClassRepository classRepository;
     private final ShiftRepository shiftRepository;
@@ -104,7 +110,7 @@ public class AdmissionApplicationService {
         out.put("hasLogo", settings != null && settings.getLogoUrl() != null && !settings.getLogoUrl().isBlank());
         out.put("academicYear", year == null ? null : year.getYearName());
         out.put("classes", classes);
-        out.put("categories", CATEGORIES);
+        out.put("categories", categories());
         // The online admission form fee per class + how to pay (2026-11-23).
         out.put("fee", feeService.publicInfo());
         return out;
@@ -132,23 +138,76 @@ public class AdmissionApplicationService {
         Class cls = classRepository.findByIdAndIsActiveTrue(requiredInt(body, "classId", "Class"))
                 .orElseThrow(() -> bad("Class cannot be empty"));
         a.setClassId(cls.getId());
-        Integer shiftId = requiredInt(body, "shiftId", "Shift");
-        if (cls.getShift() == null || !cls.getShift().getId().equals(shiftId)) throw bad("Shift cannot be empty");
-        a.setShiftId(shiftId);
+        if (Words.isBd()) {
+            Integer shiftId = requiredInt(body, "shiftId", "Shift");
+            if (cls.getShift() == null || !cls.getShift().getId().equals(shiftId)) throw bad("Shift cannot be empty");
+            a.setShiftId(shiftId);
+        } else {
+            a.setShiftId(cls.getShift() == null ? null : cls.getShift().getId());
+        }
         List<StudentGroup> groups = activeGroups(cls);
         Integer groupId = optionalInt(body, "groupId");
         if (groups.isEmpty()) {
             a.setStudentGroupId(null); // the form shows "N/A"
         } else {
             if (groupId == null || groups.stream().noneMatch(g -> g.getId().equals(groupId)))
-                throw bad("Group cannot be empty");
+                throw bad(Words.group() + " cannot be empty");
             a.setStudentGroupId(groupId);
         }
-        a.setCategory(oneOf(body, "category", "Category", Set.copyOf(CATEGORIES)));
+        a.setCategory(oneOf(body, "category", Words.isBd() ? "Category" : "Type of place", Set.copyOf(categories())));
         // Form fee for this class: with a fee, the bKash TrxID and sender number are required.
         feeService.applyToNewApplication(a, text(body, "paymentTrxId"), text(body, "paymentSender"));
         academicYearRepository.findFirstByIsActiveTrue().ifPresent(y -> a.setAcademicYearId(y.getId()));
 
+        if (Words.isBd()) readBangladeshForm(a, body);
+        else readUkForm(a, body);
+
+        if (!Boolean.TRUE.equals(body.get("consent")))
+            throw bad("Please confirm that all the information is true");
+
+        // No photo on a UK form: a school there may not ask for one before offering a place.
+        a.setPhotoUrl(Words.isBd() ? savePhoto(photo) : null);
+        AdmissionApplication saved = repository.save(a);
+        saved.setApplicationNo(LocalDate.now(SchoolZone.get()).getYear() + String.format("%05d", saved.getId()));
+        repository.save(saved);
+        log.info("Admission application {} received for class {}", saved.getApplicationNo(), cls.getName());
+        return Map.of("applicationNo", saved.getApplicationNo());
+    }
+
+    /**
+     * A UK application: child, one or two parents / carers (kept in the father / mother columns), home address,
+     * emergency contact and current school. Columns the form doesn't ask for are NOT NULL, so they are stored empty.
+     */
+    private void readUkForm(AdmissionApplication a, Map<String, Object> body) {
+        a.setApplicantName(required(body, "applicantName", "The child's full name", 150));
+        a.setGender(oneOf(body, "gender", "Gender", GENDERS));
+        a.setDob(date(body));
+        a.setReligion("");
+        a.setNationality("");
+
+        a.setFatherName(required(body, "fatherName", "Parent / carer 1's name", 150));
+        a.setFatherMobile(ukMobile(required(body, "fatherMobile", "Parent / carer 1's mobile", 20), "Parent / carer 1's mobile"));
+        a.setFatherNid("");
+        String second = optional(body, "motherName", 150);
+        a.setMotherName(second == null ? "" : second);
+        a.setMotherMobile(second == null ? ""
+                : ukMobile(required(body, "motherMobile", "Parent / carer 2's mobile", 20), "Parent / carer 2's mobile"));
+        a.setMotherNid("");
+
+        String address = required(body, "presentAddress", "The home address", 1000);
+        a.setPresentAddress(address);
+        a.setPermanentAddress(address);
+
+        a.setGuardianType(oneOf(body, "guardianType", "The emergency contact", GUARDIAN_TYPES));
+        a.setGuardianName(required(body, "guardianName", "The emergency contact's name", 150));
+        a.setGuardianMobile(ukMobile(required(body, "guardianMobile", "The emergency contact's mobile", 20), "The emergency contact's mobile"));
+        a.setGuardianRelation(required(body, "guardianRelation", "The emergency contact's relationship", 50));
+
+        a.setLastInstituteName(optional(body, "lastInstituteName", 200));
+        a.setLastClassName(optional(body, "lastClassName", 100));
+    }
+
+    private void readBangladeshForm(AdmissionApplication a, Map<String, Object> body) {
         a.setApplicantName(required(body, "applicantName", "Applicant Name", 150));
         a.setGender(oneOf(body, "gender", "Gender", GENDERS));
         a.setReligion(oneOf(body, "religion", "Religion", RELIGIONS));
@@ -185,16 +244,6 @@ public class AdmissionApplicationService {
         a.setLastClassName(optional(body, "lastClassName", 100));
         a.setPreviousRoll(digits(optional(body, "previousRoll", 10), "Last Institute Roll"));
         a.setPreviousGpa(gpa(optional(body, "previousGpa", 4)));
-
-        if (!Boolean.TRUE.equals(body.get("consent")))
-            throw bad("Please confirm that all the information is true");
-
-        a.setPhotoUrl(savePhoto(photo));
-        AdmissionApplication saved = repository.save(a);
-        saved.setApplicationNo(LocalDate.now(SchoolZone.get()).getYear() + String.format("%05d", saved.getId()));
-        repository.save(saved);
-        log.info("Admission application {} received for class {}", saved.getApplicationNo(), cls.getName());
-        return Map.of("applicationNo", saved.getApplicationNo());
     }
 
     // ── Admin ─────────────────────────────────────────────────────────────────
@@ -423,6 +472,11 @@ public class AdmissionApplicationService {
     private static String mobile(String s, String label) {
         if (!Phones.isValidMobile(s)) throw bad(Phones.mobileError(label));
         return s;
+    }
+
+    /** Stored as 07…: the column holds 11 digits, so spaces go and +44 becomes 0. */
+    private static String ukMobile(String s, String label) {
+        return mobile(s, label).replaceAll("[\\s-]", "").replaceFirst("^\\+44", "0");
     }
 
     private static String digits(String s, String label) {
