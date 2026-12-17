@@ -240,6 +240,10 @@ public class StudentMarkService {
                 .distinct()
                 .collect(Collectors.toList());
 
+        // The class decides who may save (a teacher's own class), so every student must really be in it.
+        if (!enrollmentIds.isEmpty() && enrollmentRepository.countInClass(enrollmentIds, classId) != enrollmentIds.size())
+            throw new org.springframework.security.access.AccessDeniedException("Some of these students are not in this class");
+
         List<StudentMark> existingMarks = studentMarkRepository
                 .findAllByEnrollmentIdInAndRoutineIdAndSubjectId(enrollmentIds, routineId, subjectId);
 

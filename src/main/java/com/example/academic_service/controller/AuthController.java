@@ -1,6 +1,10 @@
 package com.example.academic_service.controller;
 
-import com.example.academic_service.entity.UserType;
+import com.example.academic_service.exception.ServerBusyException;
+import com.example.academic_service.entity.AuditActionType;
+import com.example.academic_service.entity.Submodule;
+import com.example.academic_service.service.AuditLogService;
+import com.example.academic_service.util.AuditHelper;
 import com.example.academic_service.service.AuthService;
 import com.example.academic_service.service.PasswordResetService;
 import com.example.academic_service.service.SystemUserService;
@@ -19,10 +23,22 @@ public class AuthController {
     private final AuthService authService;
     private final SystemUserService systemUserService;
     private final PasswordResetService passwordResetService;
+    private final AuditLogService auditLogService;
+
+    private void logSignIn(AuditActionType action, Long userId, String description) {
+        auditLogService.log(userId, AuditHelper.getIp(), action, Submodule.SYSTEM_USERS, "Login", null, description);
+    }
 
     @PostMapping("/login")
     public ResponseEntity<ApiResponse> login(@RequestBody Map<String, String> body) {
-        Map<String, Object> result = authService.login(body.get("phone"), body.get("password"));
+        Map<String, Object> result;
+        try {
+            result = authService.login(body.get("phone"), body.get("password"));
+        } catch (RuntimeException e) {
+            logSignIn(AuditActionType.LOGIN_FAILED, null, "Failed sign-in for " + body.get("phone") + ": " + e.getMessage());
+            throw e;
+        }
+        logSignIn(AuditActionType.LOGIN, (Long) result.get("userId"), "Signed in");
         return ResponseEntity.ok(new ApiResponse("Login successful", result));
     }
 
@@ -34,13 +50,24 @@ public class AuthController {
 
     @PostMapping("/student-login")
     public ResponseEntity<ApiResponse> studentLogin(@RequestBody Map<String, String> body) {
-        Map<String, Object> result = authService.studentLogin(body.get("studentSystemId"), body.get("password"));
+        String studentId = body.get("studentSystemId");
+        Map<String, Object> result;
+        try {
+            result = authService.studentLogin(studentId, body.get("password"));
+        } catch (ServerBusyException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            logSignIn(AuditActionType.LOGIN_FAILED, null, "Failed sign-in for student " + studentId + ": " + e.getMessage());
+            throw e;
+        }
+        if (result.containsKey("token")) logSignIn(AuditActionType.LOGIN, null, "Student " + studentId + " signed in");
         return ResponseEntity.ok(new ApiResponse("Login successful", result));
     }
 
     @PostMapping("/student-set-password")
     public ResponseEntity<ApiResponse> studentSetPassword(@RequestBody Map<String, String> body) {
         Map<String, Object> result = authService.studentSetPassword(body.get("studentSystemId"), body.get("newPassword"));
+        logSignIn(AuditActionType.UPDATE, null, "Student " + body.get("studentSystemId") + " set a password");
         return ResponseEntity.ok(new ApiResponse("Password set successfully", result));
     }
 
@@ -53,8 +80,12 @@ public class AuthController {
 
     @PutMapping("/change-password")
     public ResponseEntity<ApiResponse> changePassword(@RequestBody Map<String, Object> body) {
-        Long userId = ((Number) body.get("userId")).longValue();
+        // Always the signed-in person's own password; a userId in the body must say the same.
+        Long userId = AuditHelper.getUserId();
+        if (userId == null || (body.get("userId") instanceof Number n && n.longValue() != userId))
+            throw new org.springframework.security.access.AccessDeniedException("You can only change your own password");
         systemUserService.changePassword(userId, (String) body.get("password"));
+        logSignIn(AuditActionType.UPDATE, AuditHelper.getUserId(), "Changed their own password");
         return ResponseEntity.ok(new ApiResponse("Password updated", null));
     }
 
@@ -79,6 +110,7 @@ public class AuthController {
     @PostMapping("/reset-password")
     public ResponseEntity<ApiResponse> resetPassword(@RequestBody Map<String, String> body) {
         passwordResetService.resetPassword(body.get("phone"), body.get("newPassword"));
+        logSignIn(AuditActionType.UPDATE, null, "Password reset from the login page for " + body.get("phone"));
         return ResponseEntity.ok(new ApiResponse("Password updated", null));
     }
 }

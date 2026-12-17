@@ -24,6 +24,7 @@ public class SystemUser {
     @Column(name = "phone", nullable = false, unique = true)
     private String phone;
 
+    @com.fasterxml.jackson.annotation.JsonIgnore // Never leaves the server, and never accepted from a request.
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
 

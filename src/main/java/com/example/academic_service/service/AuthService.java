@@ -9,6 +9,7 @@ import com.example.academic_service.entity.UserType;
 import com.example.academic_service.repository.StudentLoginView;
 import com.example.academic_service.repository.StudentRepository;
 import com.example.academic_service.repository.SystemUserRepository;
+import com.example.academic_service.security.PasswordPolicy;
 import io.jsonwebtoken.Claims;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -116,6 +117,7 @@ public class AuthService {
         if (!Boolean.TRUE.equals(student.getIsActive()))
             throw new IllegalStateException("Student account is inactive");
 
+        PasswordPolicy.check(newPassword, studentSystemId);
         student.setPasswordHash(studentLoginLimiter.run(() -> passwordEncoder.encode(newPassword)));
         studentRepository.save(student);
 

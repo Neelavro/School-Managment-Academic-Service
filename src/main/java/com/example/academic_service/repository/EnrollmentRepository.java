@@ -17,6 +17,9 @@ public interface EnrollmentRepository extends JpaRepository<Enrollment, Long>,
     // Check duplicate enrollment in same academic year
     boolean existsByStudentSystemIdAndAcademicYearId(String studentSystemId, Integer academicYearId);
 
+    @Query("SELECT COUNT(e) FROM Enrollment e WHERE e.id IN :ids AND e.studentClass.id = :classId")
+    long countInClass(@Param("ids") java.util.Collection<Long> ids, @Param("classId") Integer classId);
+
     // Find a specific student's enrollment in a given academic year
     Optional<Enrollment> findByStudentSystemIdAndAcademicYearId(String studentSystemId, Integer academicYearId);
 
