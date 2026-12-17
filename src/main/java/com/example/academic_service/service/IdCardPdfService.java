@@ -475,8 +475,17 @@ public class IdCardPdfService {
                 + ".sig-line { border-top: 1px dashed #555; width: 70px; margin-bottom: 1px; }"
                 + ".principal-label { font-size: 9.5px; font-weight: 700; color: #222; letter-spacing: 1px; }"
                 + ".card-footer { background: #2e7d6e; height: 12px; flex-shrink: 0; }"
-                + ".page-break { width: 100%; page-break-before: always; break-before: page; }";
+                + ".page-break { width: 100%; page-break-before: always; break-before: page; }"
+                + (Words.isBd() ? "" : UK_CSS);
     }
+
+    /** UK addresses often take two lines and "Register no." is a longer label than "Roll": the name follows the photo
+        instead of sitting at a fixed height, so nothing below it can slide under it. */
+    private static final String UK_CSS =
+            ".student-name { position: static; height: auto; flex-shrink: 0; }"
+            + ".info-table { margin-top: 3px; }"
+            + ".info-table td.lbl { width: 54px; white-space: nowrap; }"
+            + ".school-address { text-transform: none; letter-spacing: 0; word-spacing: 0; }";
 
     private String getBackCss() {
         return ".card-back {"
