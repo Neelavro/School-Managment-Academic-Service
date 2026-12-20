@@ -74,6 +74,34 @@ class GrandFinalAverageTest {
         assertEquals(1, gf.get(2L).getClassRank());
     }
 
+    @Test
+    void playToIbtedaieFourRankOnTheAverageMarks() {
+        assertTrue(ResultService.grandFinalRanksByAverage("PLAY"));
+        assertTrue(ResultService.grandFinalRanksByAverage("G. NURSERY"));
+        assertTrue(ResultService.grandFinalRanksByAverage("Ibtedaie  Three "));
+        assertTrue(ResultService.grandFinalRanksByAverage("IBTEDAIE FOUR"));
+        assertFalse(ResultService.grandFinalRanksByAverage("IBTEDAIE FIVE"));
+        assertFalse(ResultService.grandFinalRanksByAverage("NURANI PLAY"));
+        assertFalse(ResultService.grandFinalRanksByAverage(null));
+
+        // Student 1: higher GPA, lower average. Student 2: lower GPA, higher average. Student 3 failed.
+        Map<Long, List<ProgressReportData.StudentReport>> sat = Map.of(
+                1L, List.of(exam(400, 5.0, true, 0), exam(410, 5.0, true, 0)),
+                2L, List.of(exam(450, 4.5, true, 0), exam(460, 4.5, true, 0)),
+                3L, List.of(exam(500, 5.0, true, 0), exam(100, 0.0, false, 3)));
+        List<Enrollment> es = List.of(enrollment(1L, 1), enrollment(2L, 2), enrollment(3L, 3));
+
+        Map<Long, AnnualProgressReportData.GrandFinal> byGpa = ResultService.buildGrandFinals(es, sat, true, false);
+        assertEquals(1, byGpa.get(1L).getClassRank());
+        assertEquals(2, byGpa.get(2L).getClassRank());
+
+        Map<Long, AnnualProgressReportData.GrandFinal> byAverage = ResultService.buildGrandFinals(es, sat, false, false);
+        assertEquals(1, byAverage.get(2L).getClassRank(), "455 average beats 405");
+        assertEquals(2, byAverage.get(1L).getClassRank());
+        assertFalse(byAverage.get(3L).isPassed(), "fail rule unchanged");
+        assertNull(byAverage.get(3L).getClassRank());
+    }
+
     private static ProgressReportData.SubjectResult paper(boolean appeared, String status) {
         ProgressReportData.SubjectResult s = new ProgressReportData.SubjectResult();
         s.setAppeared(appeared);

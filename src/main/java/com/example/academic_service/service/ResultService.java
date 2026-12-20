@@ -1923,13 +1923,27 @@ public class ResultService {
         data.setAnnual(annual);
         data.setRoutines(routineColumns);
         data.setExamSummaries(examSummaries);
-        data.setGrandFinals(buildGrandFinals(allEnrollments, satExams, annual.isUseGpaForResult(),
+        data.setGrandFinals(buildGrandFinals(allEnrollments, satExams,
+                annual.isUseGpaForResult() && !grandFinalRanksByAverage(annual.getClassName()),
                 enrollmentRepository.countGenderSectionsInClass(classId, academicYearId) > 1));
         data.setMergeGroups(loadMergeGroupMap(classId, groupId));
         data.setHighestMarks(highest);
         data.setComponentMarks(bundle.markMap);
         data.setDetails(details);
         return data;
+    }
+
+    /**
+     * Classes whose Grand Final positions rank on the average marks first, GPA only as the tie-break (user,
+     * 2026-12-20, LRDM, temporary "until further notice"). Pass/fail is unchanged: a failed student still gets no
+     * position. Every other class keeps GPA first. Matched on the class name (LRDM: ids 2, 3, 4, 5, 58, 37).
+     */
+    static final Set<String> GRAND_FINAL_AVERAGE_RANK_CLASSES = Set.of(
+            "PLAY", "G. NURSERY", "IBTEDAIE ONE", "IBTEDAIE TWO", "IBTEDAIE THREE", "IBTEDAIE FOUR");
+
+    static boolean grandFinalRanksByAverage(String className) {
+        return className != null
+                && GRAND_FINAL_AVERAGE_RANK_CLASSES.contains(className.trim().replaceAll("\\s+", " ").toUpperCase());
     }
 
     /**
