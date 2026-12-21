@@ -265,14 +265,20 @@ public class EnrollmentServiceImpl implements EnrollmentService {
             existing.setStudentClass(classRepository.findById(request.getClassId()).orElse(null));
         if (request.getSectionId() != null)
             existing.setSection(sectionRepository.findById(request.getSectionId()).orElse(null));
+        else if (clears(request, "sectionId"))
+            existing.setSection(null);
         if (request.getShiftId() != null)
             existing.setShift(shiftRepository.findById(request.getShiftId()).orElse(null));
         if (request.getGenderSectionId() != null)
             existing.setGenderSection(genderSectionRepository.findById(request.getGenderSectionId()).orElse(null));
         if (request.getStudentGroupId() != null)
             existing.setStudentGroup(studentGroupRepository.findById(request.getStudentGroupId()).orElse(null));
+        else if (clears(request, "studentGroupId"))
+            existing.setStudentGroup(null);
         if (request.getClassRoll() != null)
             existing.setClassRoll(request.getClassRoll());
+        else if (clears(request, "classRoll"))
+            existing.setClassRoll(null);
         if (request.getIsActive() != null)
             existing.setIsActive(request.getIsActive());
         else if (existing.getIsActive() == null)
@@ -287,6 +293,10 @@ public class EnrollmentServiceImpl implements EnrollmentService {
             throw new RuntimeException("Student not found: " + saved.getStudentSystemId());
 
         return EnrollmentResponseDto.from(saved, updatedStudent);
+    }
+
+    private static boolean clears(EnrollmentWithStudentRequestDto request, String field) {
+        return request.getClearFields() != null && request.getClearFields().contains(field);
     }
 
     // ── Soft delete ───────────────────────────────────────────────────────────

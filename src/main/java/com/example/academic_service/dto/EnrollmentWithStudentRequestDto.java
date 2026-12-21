@@ -3,6 +3,8 @@ package com.example.academic_service.dto;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.util.List;
+
 @Getter
 @Setter
 public class EnrollmentWithStudentRequestDto {
@@ -48,4 +50,10 @@ public class EnrollmentWithStudentRequestDto {
     private Integer genderSectionId;
     private Integer studentGroupId;
     private Integer classRoll;
+
+    /**
+     * Update only: fields to empty, any of "sectionId", "studentGroupId", "classRoll". A null field alone means
+     * "not sent" and keeps the stored value; a field listed here is emptied unless a new value is sent with it.
+     */
+    private List<String> clearFields;
 }
