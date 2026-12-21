@@ -81,12 +81,21 @@ public class AdmitCardPdfService {
     private static final String IMAGE_FOLDER = "/var/www/student-service-images/";
 
     private String resolveBase64(String url) {
+        return resolveImage(url, false);
+    }
+
+    private String resolveSignature(String url) {
+        return resolveImage(url, true);
+    }
+
+    private String resolveImage(String url, boolean signature) {
         if (url == null || url.isBlank()) return "";
         try {
             String filename = url.substring(url.lastIndexOf("/images/") + "/images/".length());
             java.nio.file.Path path = Paths.get(IMAGE_FOLDER + filename);
             byte[] bytes = Files.exists(path) ? Files.readAllBytes(path)
                     : new URL(url).openStream().readAllBytes();
+            if (signature) return PrincipalSignature.dataUri(bytes);
             return "data:image/png;base64," + Base64.getEncoder().encodeToString(bytes);
         } catch (Exception e) {
             System.err.println("Warning: Could not load image from " + url + ": " + e.getMessage());
@@ -166,7 +175,7 @@ public class AdmitCardPdfService {
         var settings  = systemSettingsService.getSettings();
         String heading        = settings.getHeading();
         String logoBase64     = resolveBase64(settings.getLogoUrl());
-        String signatureBase64 = resolveBase64(settings.getSignatureUrl());
+        String signatureBase64 = resolveSignature(settings.getSignatureUrl());
         holdBackUnpaid(routineId, studentDataMap, enrollmentMap);
         String html = buildHtml(routine, studentDataMap, enrollmentMap, heading, logoBase64, signatureBase64);
 
@@ -277,7 +286,7 @@ public class AdmitCardPdfService {
         var settings   = systemSettingsService.getSettings();
         String heading         = settings.getHeading();
         String logoBase64      = resolveBase64(settings.getLogoUrl());
-        String signatureBase64 = resolveBase64(settings.getSignatureUrl());
+        String signatureBase64 = resolveSignature(settings.getSignatureUrl());
         holdBackUnpaid(routineId, studentDataMap, enrollmentMap);
         String html = buildHtmlBySection(routine, studentDataMap, enrollmentMap, heading, logoBase64, signatureBase64, true);
 
@@ -373,7 +382,7 @@ public class AdmitCardPdfService {
         var settings   = systemSettingsService.getSettings();
         String heading         = settings.getHeading();
         String logoBase64      = resolveBase64(settings.getLogoUrl());
-        String signatureBase64 = resolveBase64(settings.getSignatureUrl());
+        String signatureBase64 = resolveSignature(settings.getSignatureUrl());
         holdBackUnpaid(routineId, studentDataMap, enrollmentMap);
         String html = buildHtmlBySection(routine, studentDataMap, enrollmentMap, heading, logoBase64, signatureBase64, false);
 
@@ -623,9 +632,8 @@ public class AdmitCardPdfService {
                 + "<div class=\"sig\">_________________<br>Class Teacher</div>"
                 + (signatureBase64.isEmpty()
                     ? "<div class=\"sig\">_________________<br>Principal</div>"
-                    : "<div class=\"sig\"><img src=\"" + signatureBase64
-                        + "\" style=\"height:28px;object-fit:contain;\"><br>"
-                        + "<div style=\"border-top:1px solid #333;padding-top:2px;\">Principal</div></div>")
+                    : "<div class=\"sig\">" + PrincipalSignature.img(signatureBase64)
+                        + "<div class=\"principal-line\" style=\"border-top:1px solid #333;padding-top:2px;\">Principal</div></div>")
                 + "</div>"
                 + "</div>"
                 + "</div>"
@@ -779,9 +787,8 @@ public class AdmitCardPdfService {
                 + "<div class=\"sig\">_________________<br>Class Teacher</div>"
                 + (signatureBase64.isEmpty()
                     ? "<div class=\"sig\">_________________<br>Principal</div>"
-                    : "<div class=\"sig\"><img src=\"" + signatureBase64
-                        + "\" style=\"height:28px;object-fit:contain;\"><br>"
-                        + "<div style=\"border-top:1px solid #333;padding-top:2px;\">Principal</div></div>")
+                    : "<div class=\"sig\">" + PrincipalSignature.img(signatureBase64)
+                        + "<div class=\"principal-line\" style=\"border-top:1px solid #333;padding-top:2px;\">Principal</div></div>")
                 + "</div>"
                 + "</div>"
                 + "</div>"
@@ -869,7 +876,7 @@ public class AdmitCardPdfService {
                 + ".ac-session-info { font-size:13px; color:#444; margin-bottom:6px; font-weight:600; }"
                 + ".ac-admit-badge { display:inline-block; background:#6ec1e4; color:#fff;"
                 + "  font-weight:bold; font-size:13px; padding:3px 24px; }"
-                + ".ac-info { display:flex; gap:12px; padding:14px 0; flex-shrink:0; }"
+                + ".ac-info { display:flex; gap:12px; padding:5px 0; flex-shrink:0; }"
                 + ".info-table { border-collapse:collapse; font-size:12px; flex:1; }"
                 + ".info-table td { padding:3px 4px; }"
                 + ".info-table td.lbl { font-weight:bold; white-space:nowrap; }"
@@ -890,6 +897,7 @@ public class AdmitCardPdfService {
                 + "  font-size:13px; padding:0 4px; gap:12px; }"
                 + ".ac-instruction { font-size:12px; flex:1; }"
                 + ".sig-group { display:flex; gap:24px; align-items:flex-end; flex-shrink:0; }"
-                + ".sig { text-align:center; font-size:12px; }";
+                + ".sig { text-align:center; font-size:12px; }"
+                + PrincipalSignature.CSS;
     }
 }

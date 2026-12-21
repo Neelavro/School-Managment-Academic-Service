@@ -59,7 +59,7 @@ public class IdCardPdfService {
         if (signatureUrl != null && !signatureUrl.isBlank()) {
             try {
                 byte[] bytes = readImageBytes(signatureUrl);
-                return "data:image/png;base64," + Base64.getEncoder().encodeToString(bytes);
+                return PrincipalSignature.dataUri(bytes);
             } catch (Exception e) {
                 System.err.println("Warning: Could not load signature. " + e.getMessage());
             }
@@ -465,8 +465,8 @@ public class IdCardPdfService {
                 + "  right: 3px;"
                 + "  z-index: 2;"
                 + "}"
-                + ".signature-img { display: block; margin-left: auto; width: 60px; height: 24px; object-fit: contain; }"
-                + ".sig-line { border-top: 1px dashed #555; width: 70px; margin-bottom: 1px; }"
+                + ".signature-img { display: block; margin-left: auto; width: 76px; height: 32px; object-fit: contain; object-position: center bottom; }"
+                + ".sig-line { border-top: 1px dashed #555; width: 78px; margin-bottom: 1px; }"
                 + ".principal-label { font-size: 9.5px; font-weight: 700; color: #222; letter-spacing: 1px; }"
                 + ".card-footer { background: #2e7d6e; height: 12px; flex-shrink: 0; }"
                 + ".page-break { width: 100%; page-break-before: always; break-before: page; }";

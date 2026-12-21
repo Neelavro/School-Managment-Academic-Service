@@ -60,7 +60,7 @@ public class ProgressReportPdfService {
         String address         = nvl(settings.getAddress(), "");
         String heading         = settings.getHeading();
         String logoBase64      = resolveBase64(settings.getLogoUrl());
-        String signatureBase64 = resolveBase64(settings.getSignatureUrl());
+        String signatureBase64 = resolveSignature(settings.getSignatureUrl());
 
         List<Grade> gradingTable = loadGradingTable(classId);
 
@@ -114,7 +114,7 @@ public class ProgressReportPdfService {
         SystemSettings settings = systemSettingsService.getSettings();
         String html = buildAnnualHtml(partitions,
                 nvl(settings.getInstitutionName(), ""), nvl(settings.getAddress(), ""), settings.getHeading(),
-                resolveBase64(settings.getLogoUrl()), resolveBase64(settings.getSignatureUrl()),
+                resolveBase64(settings.getLogoUrl()), resolveSignature(settings.getSignatureUrl()),
                 loadGradingTable(classId));
         return renderLandscape(html);
     }
@@ -291,7 +291,7 @@ public class ProgressReportPdfService {
     public byte[] printStoredGrandFinal(String pageHtml, String photoUrl) throws InterruptedException {
         SystemSettings settings = systemSettingsService.getSettings();
         String logo = resolveBase64(settings.getLogoUrl());
-        String signature = resolveBase64(settings.getSignatureUrl());
+        String signature = resolveSignature(settings.getSignatureUrl());
         String page = pageHtml
                 .replace(LOGO_TOKEN, logo.isEmpty() ? BLANK_IMAGE : logo)
                 .replace(SIGNATURE_TOKEN, signature.isEmpty() ? BLANK_IMAGE : signature)
@@ -388,8 +388,8 @@ public class ProgressReportPdfService {
         String sigHtml = "<div class=\"signatures\">"
                 + "<div><div class=\"sig-line\">CLASS TEACHER</div></div>"
                 + "<div>"
-                + (signatureBase64.isEmpty() ? "" : "<img src=\"" + signatureBase64 + "\" style=\"height:24px;object-fit:contain;display:block;margin:0 auto;\">")
-                + "<div class=\"sig-line\">PRINCIPAL</div>"
+                + PrincipalSignature.img(signatureBase64)
+                + "<div class=\"sig-line principal-line\">PRINCIPAL</div>"
                 + "</div>"
                 + "</div>";
 
@@ -645,7 +645,7 @@ public class ProgressReportPdfService {
                 + ".land .result-row { margin-top: 1.5mm; }"
                 + ".land .checks { margin-top: 1.5mm; font-size: 8.5pt; }"
                 + ".land .checks td, .land .checks th { padding: 2px 5px; }"
-                + ".land .signatures { padding-top: 5mm; }"
+                + ".land .signatures { padding-top: 1mm; }"
                 + ".land .footer { margin-top: 2mm; }";
     }
 
@@ -733,9 +733,8 @@ public class ProgressReportPdfService {
         String sigHtml = "<div class=\"signatures\">"
                 + "<div><div class=\"sig-line\">CLASS TEACHER</div></div>"
                 + "<div>"
-                + (signatureBase64.isEmpty() ? "" : "<div class=\"sig-name\" style=\"font-family:'Brush Script MT',cursive;font-style:italic;color:#013E5B;font-size:14pt;margin-bottom:1mm;\">&nbsp;</div>")
-                + (signatureBase64.isEmpty() ? "" : "<img src=\"" + signatureBase64 + "\" style=\"height:28px;object-fit:contain;display:block;margin:0 auto;\">")
-                + "<div class=\"sig-line\">PRINCIPAL</div>"
+                + PrincipalSignature.img(signatureBase64)
+                + "<div class=\"sig-line principal-line\">PRINCIPAL</div>"
                 + "</div>"
                 + "</div>";
 
@@ -1102,6 +1101,14 @@ public class ProgressReportPdfService {
     }
 
     private String resolveBase64(String url) {
+        return resolveImage(url, false);
+    }
+
+    private String resolveSignature(String url) {
+        return resolveImage(url, true);
+    }
+
+    private String resolveImage(String url, boolean signature) {
         if (url == null || url.isBlank()) return "";
         try {
             String filename = url.substring(url.lastIndexOf("/images/") + "/images/".length());
@@ -1109,6 +1116,7 @@ public class ProgressReportPdfService {
             byte[] bytes = java.nio.file.Files.exists(path)
                     ? java.nio.file.Files.readAllBytes(path)
                     : new java.net.URL(url).openStream().readAllBytes();
+            if (signature) return PrincipalSignature.dataUri(bytes);
             return "data:image/png;base64," + Base64.getEncoder().encodeToString(bytes);
         } catch (Exception e) {
             System.err.println("Warning: Could not resolve image " + url + ": " + e.getMessage());
@@ -1195,7 +1203,8 @@ public class ProgressReportPdfService {
                 + ".chk { display: inline-block; width: 9px; height: 9px; border: 0.8px solid #6B7280; vertical-align: middle; margin-right: 4px; }"
                 + ".chk-on { background: #013E5B; }"
                 + ".signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 16mm; padding-top: 8mm; font-size: 9pt; text-align: center; align-items: end; }"
-                + ".sig-line { border-top: 0.8px dashed #6B7280; padding-top: 1mm; width: 60%; margin: 0 auto; }"
+                + ".sig-line { border-top: 0.8px dashed #6B7280; padding-top: 1mm; width: 190px; margin: 0 auto; }"
+                + PrincipalSignature.CSS
                 + ".footer { display: flex; justify-content: space-between; margin-top: 4mm; font-size: 8pt; color: #6B7280; }";
     }
 }
