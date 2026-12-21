@@ -17,9 +17,9 @@ final class PrincipalSignature {
 
     /** .principal-sig = the image, .principal-line = the line under it. !important: stored Grand Final pages carry an old inline height. */
     static final String CSS =
-            ".principal-sig, .signatures img { display: block !important; width: 180px !important; height: 48px !important;"
+            ".principal-sig, .signatures img { display: block !important; width: 116px !important; height: 80px !important;"
             + " object-fit: contain !important; object-position: center bottom; margin: 0 auto 2px !important; }"
-            + ".principal-line { width: 190px; margin: 0 auto; }";
+            + ".principal-line { width: 120px; margin: 0 auto; }";
 
     static String img(String dataUri) {
         return dataUri.isEmpty() ? "" : "<img src=\"" + dataUri + "\" class=\"principal-sig\">";

@@ -324,7 +324,9 @@ public class ProgressReportPdfService {
                 // A card whose content is taller than the page (long names, many subjects, a wide server font)
                 // is scaled down to fit instead of being cut off at the bottom.
                 + "<script>document.querySelectorAll('.content-area').forEach(function(a){"
-                + "var h=a.clientHeight,s=a.scrollHeight;if(s>h+1){a.style.zoom=(h/s).toFixed(3);}});</script>"
+                + "var h=a.clientHeight,s=a.scrollHeight;if(s>h+1){var z=h/s;a.style.zoom=z.toFixed(3);"
+                // Text wraps differently once scaled, so shrink a little more until it really fits.
+                + "for(var i=0;i<20&&a.scrollHeight>a.clientHeight;i++){z-=0.005;a.style.zoom=z.toFixed(3);}}});</script>"
                 + "</body></html>";
     }
 
@@ -645,7 +647,7 @@ public class ProgressReportPdfService {
                 + ".land .result-row { margin-top: 1.5mm; }"
                 + ".land .checks { margin-top: 1.5mm; font-size: 8.5pt; }"
                 + ".land .checks td, .land .checks th { padding: 2px 5px; }"
-                + ".land .signatures { padding-top: 1mm; }"
+                + ".land .signatures { padding-top: 0.5mm; }"
                 + ".land .footer { margin-top: 2mm; }";
     }
 
@@ -1202,8 +1204,8 @@ public class ProgressReportPdfService {
                 + ".checks { margin-top: 2mm; font-size: 9pt; }"
                 + ".chk { display: inline-block; width: 9px; height: 9px; border: 0.8px solid #6B7280; vertical-align: middle; margin-right: 4px; }"
                 + ".chk-on { background: #013E5B; }"
-                + ".signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 16mm; padding-top: 8mm; font-size: 9pt; text-align: center; align-items: end; }"
-                + ".sig-line { border-top: 0.8px dashed #6B7280; padding-top: 1mm; width: 190px; margin: 0 auto; }"
+                + ".signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 16mm; padding-top: 2mm; font-size: 9pt; text-align: center; align-items: end; }"
+                + ".sig-line { border-top: 0.8px dashed #6B7280; padding-top: 1mm; width: 120px; margin: 0 auto; }"
                 + PrincipalSignature.CSS
                 + ".footer { display: flex; justify-content: space-between; margin-top: 4mm; font-size: 8pt; color: #6B7280; }";
     }
