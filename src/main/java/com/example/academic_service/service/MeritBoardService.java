@@ -58,9 +58,14 @@ public class MeritBoardService {
     }
 
     @Transactional(readOnly = true)
-    public MeritBoardResponse forYear(Integer academicYearId, Integer classId) {
+    public MeritBoardResponse forYear(Integer academicYearId, Integer classId, Integer groupId) {
         // The Grand Final: the transcript's averages and positions (user, 2026-11-17).
         AnnualResultResponse result = resultService.getGrandFinalResult(academicYearId, classId, null, null, null, null, null, null);
+        // Merged groups (Dakhil Nine 2026) are ranked together only while no group is selected; a selected group gets its
+        // own ranking. Everywhere else positions are within the group already, so the page just filters.
+        boolean merged = ResultService.grandFinalMergesGroups(result.getClassName(), result.getAcademicYearName());
+        if (merged && groupId != null)
+            result = resultService.getGrandFinalResult(academicYearId, classId, null, null, null, groupId, null, null);
 
         List<MeritBoardResponse.Entry> entries = new ArrayList<>();
         for (AnnualResultResponse.StudentResultRow r : result.getStudents()) {
@@ -84,7 +89,7 @@ public class MeritBoardService {
         board.setClassName(result.getClassName());
         board.setAcademicYearName(result.getAcademicYearName());
         board.setTitle("Annual");
-        board.setSectionOnly(ResultService.grandFinalMergesGroups(result.getClassName(), result.getAcademicYearName()));
+        board.setSectionOnly(merged && groupId == null);
         board.setUseGpaForResult(result.isUseGpaForResult());
         return finish(board, entries);
     }

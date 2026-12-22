@@ -96,8 +96,9 @@ public class ResultController {
 
     /** The year's merit list with class, shift and section positions (the admin Merit List page). */
     @GetMapping("/merit-list/annual")
-    public ResponseEntity<?> getAnnualMeritList(@RequestParam Integer academicYearId, @RequestParam Integer classId) {
-        return ResponseEntity.ok(ApiResponse.success("Merit list fetched", meritBoardService.forYear(academicYearId, classId)));
+    public ResponseEntity<?> getAnnualMeritList(@RequestParam Integer academicYearId, @RequestParam Integer classId,
+                                                @RequestParam(required = false) Integer groupId) {
+        return ResponseEntity.ok(ApiResponse.success("Merit list fetched", meritBoardService.forYear(academicYearId, classId, groupId)));
     }
 
     // ─── STATS ───────────────────────────────────────────────────────────────────

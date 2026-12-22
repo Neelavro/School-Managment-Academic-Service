@@ -1783,10 +1783,11 @@ public class ResultService {
 
         List<AnnualProgressReportData> parts = annualProgressReportPartitions(academicYearId, classId, shiftId,
                 genderSectionId, sectionId, groupId, startRoll, endRoll);
-        if (!parts.isEmpty() && grandFinalMergesGroups(parts.get(0).getAnnual().getClassName(),
+        // With a group selected, the usual positions within that group stay (user, 2026-12-22).
+        if (groupId == null && !parts.isEmpty() && grandFinalMergesGroups(parts.get(0).getAnnual().getClassName(),
                 parts.get(0).getAnnual().getAcademicYearName())) {
-            // Every group is needed for the ranking, also when only one is shown or printed.
-            List<AnnualProgressReportData> all = groupId == null && shiftId == null ? parts
+            // Every group is needed for the ranking, also when a shift filter leaves one out.
+            List<AnnualProgressReportData> all = shiftId == null ? parts
                     : annualProgressReportPartitions(academicYearId, classId, null, null, null, null, null, null);
             AnnualResultResponse annual = parts.get(0).getAnnual();
             rankGrandFinalsAcrossGroups(
@@ -1970,8 +1971,8 @@ public class ResultService {
 
     /**
      * Grand Finals ranked with the groups merged and by section only (user, 2026-12-22, LRDM): Dakhil Nine, academic
-     * year 2026 only. There is no class position; the section position mixes the groups. The exam rows of the
-     * transcript keep their own positions within the group.
+     * year 2026 only, when no group is selected. The class position is ranked within the section too, so it equals the
+     * section position. With a group selected, and on the transcript's exam rows, positions stay within the group.
      */
     static boolean grandFinalMergesGroups(String className, String academicYearName) {
         return className != null && academicYearName != null
@@ -1981,7 +1982,7 @@ public class ResultService {
 
     /**
      * Replaces the positions in {@code targets} with section positions ranked over all groups (gender section when a
-     * student has no section) and no class position. {@code all} holds the Grand Finals of every group; a part for
+     * student has no section); the class position is the same number. {@code all} holds the Grand Finals of every group; a part for
      * students without a group comes last and may repeat the others, so the first one found counts.
      */
     static void rankGrandFinalsAcrossGroups(List<Enrollment> enrollments,
@@ -2001,7 +2002,7 @@ public class ResultService {
         Map<Long, MeritRanking.Positions> positions = MeritRanking.rank(candidates, gpaFirst, null);
         targets.forEach(part -> part.forEach((id, gf) -> {
             MeritRanking.Positions p = positions.getOrDefault(id, MeritRanking.Positions.NONE);
-            gf.setClassRank(null);
+            gf.setClassRank(p.sectionPosition());
             gf.setGenderSectionRank(p.shiftPosition());
             gf.setSectionRank(p.sectionPosition());
         }));

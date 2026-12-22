@@ -119,7 +119,7 @@ class GrandFinalAverageTest {
         List<Enrollment> all = new java.util.ArrayList<>(science);
         all.addAll(humanities);
 
-        // Only Humanities printed: still ranked against Science.
+        // Only Humanities in the output (shift filter): still ranked against Science.
         ResultService.rankGrandFinalsAcrossGroups(all, List.of(sci, hum), List.of(hum), true);
         assertEquals(1, hum.get(4L).getSectionRank());
         assertEquals(2, hum.get(5L).getSectionRank());
@@ -128,7 +128,8 @@ class GrandFinalAverageTest {
         assertEquals(2, sci.get(1L).getSectionRank(), "GPA 4.5 after the Humanities boy's 5.0");
         assertEquals(1, sci.get(3L).getSectionRank());
         assertNull(sci.get(2L).getSectionRank(), "failed: no position");
-        for (var part : List.of(sci, hum)) part.values().forEach(g -> assertNull(g.getClassRank()));
+        for (var part : List.of(sci, hum)) part.values().forEach(g ->
+                assertEquals(g.getSectionRank(), g.getClassRank(), "class position is ranked within the section too"));
     }
 
     private static Enrollment enrollment(Long id, int roll, int genderSectionId) {
