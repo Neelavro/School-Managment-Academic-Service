@@ -102,6 +102,43 @@ class GrandFinalAverageTest {
         assertNull(byAverage.get(3L).getClassRank());
     }
 
+    @Test
+    void dakhilNine2026RanksBySectionAcrossGroups() {
+        assertTrue(ResultService.grandFinalMergesGroups("DAKHIL NINE", "2026"));
+        assertFalse(ResultService.grandFinalMergesGroups("DAKHIL NINE", "2027"));
+        assertFalse(ResultService.grandFinalMergesGroups("DAKHIL TEN", "2026"));
+
+        // Science: boys 1, 2 (failed), girl 3. Humanities: boy 4, girl 5.
+        List<Enrollment> science = List.of(enrollment(1L, 1, 1), enrollment(2L, 2, 1), enrollment(3L, 3, 2));
+        List<Enrollment> humanities = List.of(enrollment(4L, 4, 1), enrollment(5L, 5, 2));
+        Map<Long, AnnualProgressReportData.GrandFinal> sci = ResultService.buildGrandFinals(science, Map.of(
+                1L, List.of(exam(800, 4.5, true, 0)), 2L, List.of(exam(900, 0.0, false, 1)),
+                3L, List.of(exam(850, 5.0, true, 0))), true, true);
+        Map<Long, AnnualProgressReportData.GrandFinal> hum = ResultService.buildGrandFinals(humanities, Map.of(
+                4L, List.of(exam(700, 5.0, true, 0)), 5L, List.of(exam(840, 5.0, true, 0))), true, true);
+        List<Enrollment> all = new java.util.ArrayList<>(science);
+        all.addAll(humanities);
+
+        // Only Humanities printed: still ranked against Science.
+        ResultService.rankGrandFinalsAcrossGroups(all, List.of(sci, hum), List.of(hum), true);
+        assertEquals(1, hum.get(4L).getSectionRank());
+        assertEquals(2, hum.get(5L).getSectionRank());
+
+        ResultService.rankGrandFinalsAcrossGroups(all, List.of(sci, hum), List.of(sci, hum), true);
+        assertEquals(2, sci.get(1L).getSectionRank(), "GPA 4.5 after the Humanities boy's 5.0");
+        assertEquals(1, sci.get(3L).getSectionRank());
+        assertNull(sci.get(2L).getSectionRank(), "failed: no position");
+        for (var part : List.of(sci, hum)) part.values().forEach(g -> assertNull(g.getClassRank()));
+    }
+
+    private static Enrollment enrollment(Long id, int roll, int genderSectionId) {
+        Enrollment e = enrollment(id, roll);
+        com.example.academic_service.entity.GenderSection gs = new com.example.academic_service.entity.GenderSection();
+        gs.setId(genderSectionId);
+        e.setGenderSection(gs);
+        return e;
+    }
+
     private static ProgressReportData.SubjectResult paper(boolean appeared, String status) {
         ProgressReportData.SubjectResult s = new ProgressReportData.SubjectResult();
         s.setAppeared(appeared);

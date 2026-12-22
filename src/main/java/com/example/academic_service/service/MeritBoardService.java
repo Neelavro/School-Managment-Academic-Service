@@ -84,6 +84,7 @@ public class MeritBoardService {
         board.setClassName(result.getClassName());
         board.setAcademicYearName(result.getAcademicYearName());
         board.setTitle("Annual");
+        board.setSectionOnly(ResultService.grandFinalMergesGroups(result.getClassName(), result.getAcademicYearName()));
         board.setUseGpaForResult(result.isUseGpaForResult());
         return finish(board, entries);
     }

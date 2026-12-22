@@ -1781,6 +1781,28 @@ public class ResultService {
             Integer genderSectionId, Long sectionId, Integer groupId,
             Integer startRoll, Integer endRoll) {
 
+        List<AnnualProgressReportData> parts = annualProgressReportPartitions(academicYearId, classId, shiftId,
+                genderSectionId, sectionId, groupId, startRoll, endRoll);
+        if (!parts.isEmpty() && grandFinalMergesGroups(parts.get(0).getAnnual().getClassName(),
+                parts.get(0).getAnnual().getAcademicYearName())) {
+            // Every group is needed for the ranking, also when only one is shown or printed.
+            List<AnnualProgressReportData> all = groupId == null && shiftId == null ? parts
+                    : annualProgressReportPartitions(academicYearId, classId, null, null, null, null, null, null);
+            AnnualResultResponse annual = parts.get(0).getAnnual();
+            rankGrandFinalsAcrossGroups(
+                    enrollmentRepository.findAllByClassIdAndFilters(classId, academicYearId, null, null, null, null, null, null),
+                    all.stream().map(AnnualProgressReportData::getGrandFinals).toList(),
+                    parts.stream().map(AnnualProgressReportData::getGrandFinals).toList(),
+                    annual.isUseGpaForResult() && !grandFinalRanksByAverage(annual.getClassName()));
+        }
+        return parts;
+    }
+
+    private List<AnnualProgressReportData> annualProgressReportPartitions(
+            Integer academicYearId, Integer classId, Integer shiftId,
+            Integer genderSectionId, Long sectionId, Integer groupId,
+            Integer startRoll, Integer endRoll) {
+
         if (groupId != null) {
             return List.of(getAnnualProgressReportData(academicYearId, classId, shiftId,
                     genderSectionId, sectionId, groupId, startRoll, endRoll, false));
@@ -1944,6 +1966,45 @@ public class ResultService {
     static boolean grandFinalRanksByAverage(String className) {
         return className != null
                 && GRAND_FINAL_AVERAGE_RANK_CLASSES.contains(className.trim().replaceAll("\\s+", " ").toUpperCase());
+    }
+
+    /**
+     * Grand Finals ranked with the groups merged and by section only (user, 2026-12-22, LRDM): Dakhil Nine, academic
+     * year 2026 only. There is no class position; the section position mixes the groups. The exam rows of the
+     * transcript keep their own positions within the group.
+     */
+    static boolean grandFinalMergesGroups(String className, String academicYearName) {
+        return className != null && academicYearName != null
+                && "DAKHIL NINE".equals(className.trim().replaceAll("\\s+", " ").toUpperCase())
+                && "2026".equals(academicYearName.trim());
+    }
+
+    /**
+     * Replaces the positions in {@code targets} with section positions ranked over all groups (gender section when a
+     * student has no section) and no class position. {@code all} holds the Grand Finals of every group; a part for
+     * students without a group comes last and may repeat the others, so the first one found counts.
+     */
+    static void rankGrandFinalsAcrossGroups(List<Enrollment> enrollments,
+                                            List<Map<Long, AnnualProgressReportData.GrandFinal>> all,
+                                            List<Map<Long, AnnualProgressReportData.GrandFinal>> targets, boolean gpaFirst) {
+        Map<Long, AnnualProgressReportData.GrandFinal> byStudent = new HashMap<>();
+        all.forEach(part -> part.forEach(byStudent::putIfAbsent));
+        List<MeritRanking.Candidate> candidates = new ArrayList<>();
+        for (Enrollment e : enrollments) {
+            AnnualProgressReportData.GrandFinal gf = byStudent.get(e.getId());
+            if (gf == null) continue;
+            candidates.add(new MeritRanking.Candidate(e.getId(), null,
+                    e.getGenderSection() != null ? e.getGenderSection().getId() : null,
+                    e.getSection() != null ? e.getSection().getId() : null,
+                    e.getClassRoll(), gf.getGpa(), gf.getTotalMarks(), gf.isPassed()));
+        }
+        Map<Long, MeritRanking.Positions> positions = MeritRanking.rank(candidates, gpaFirst, null);
+        targets.forEach(part -> part.forEach((id, gf) -> {
+            MeritRanking.Positions p = positions.getOrDefault(id, MeritRanking.Positions.NONE);
+            gf.setClassRank(null);
+            gf.setGenderSectionRank(p.shiftPosition());
+            gf.setSectionRank(p.sectionPosition());
+        }));
     }
 
     /**

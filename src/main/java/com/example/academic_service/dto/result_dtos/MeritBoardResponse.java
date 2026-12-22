@@ -24,6 +24,8 @@ public class MeritBoardResponse {
     private boolean hasShifts;
     /** At least one student is in a section; otherwise there is no section position. */
     private boolean hasSections;
+    /** Groups merged, ranked by section only: no class position, one list per section (or gender section). */
+    private boolean sectionOnly;
     /** Passed students by class position (group by group), then failed students by roll. */
     private List<Entry> entries;
 
