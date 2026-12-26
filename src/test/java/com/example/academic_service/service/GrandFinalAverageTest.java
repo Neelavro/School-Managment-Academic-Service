@@ -75,11 +75,13 @@ class GrandFinalAverageTest {
     }
 
     @Test
-    void playToIbtedaieFourRankOnTheAverageMarks() {
+    void playToIbtedaieFourHifzAndNajiraRankOnTheAverageMarks() {
         assertTrue(ResultService.grandFinalRanksByAverage("PLAY"));
         assertTrue(ResultService.grandFinalRanksByAverage("G. NURSERY"));
         assertTrue(ResultService.grandFinalRanksByAverage("Ibtedaie  Three "));
         assertTrue(ResultService.grandFinalRanksByAverage("IBTEDAIE FOUR"));
+        assertTrue(ResultService.grandFinalRanksByAverage("HIFZUL QURAN"));
+        assertTrue(ResultService.grandFinalRanksByAverage("NAJIRA"));
         assertFalse(ResultService.grandFinalRanksByAverage("IBTEDAIE FIVE"));
         assertFalse(ResultService.grandFinalRanksByAverage("NURANI PLAY"));
         assertFalse(ResultService.grandFinalRanksByAverage(null));

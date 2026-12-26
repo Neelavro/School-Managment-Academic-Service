@@ -1959,10 +1959,12 @@ public class ResultService {
     /**
      * Classes whose Grand Final positions rank on the average marks first, GPA only as the tie-break (user,
      * 2026-12-20, LRDM, temporary "until further notice"). Pass/fail is unchanged: a failed student still gets no
-     * position. Every other class keeps GPA first. Matched on the class name (LRDM: ids 2, 3, 4, 5, 58, 37).
+     * position. Every other class keeps GPA first. Hifzul Quran and Najira added 2026-12-26 (user). Matched on the
+     * class name (LRDM: ids 2, 3, 4, 5, 58, 37, 55, 56).
      */
     static final Set<String> GRAND_FINAL_AVERAGE_RANK_CLASSES = Set.of(
-            "PLAY", "G. NURSERY", "IBTEDAIE ONE", "IBTEDAIE TWO", "IBTEDAIE THREE", "IBTEDAIE FOUR");
+            "PLAY", "G. NURSERY", "IBTEDAIE ONE", "IBTEDAIE TWO", "IBTEDAIE THREE", "IBTEDAIE FOUR",
+            "HIFZUL QURAN", "NAJIRA");
 
     static boolean grandFinalRanksByAverage(String className) {
         return className != null
