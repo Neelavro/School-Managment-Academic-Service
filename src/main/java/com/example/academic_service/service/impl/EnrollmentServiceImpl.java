@@ -21,8 +21,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDate;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -421,11 +423,16 @@ public class EnrollmentServiceImpl implements EnrollmentService {
                 .collect(Collectors.toList());
     }
 
+    // ── Transfer ──────────────────────────────────────────────────────────────
+    // Always creates new enrollments. To another academic year (promotion, or repeating a class) the old enrollment
+    // stays active, so the student is still found in the old year with their marks and results (user, 2026-12-26).
+    // Within the same year it is a move, so the old enrollment is archived: a student is in one class per year.
     @Override
     @Transactional
     public List<EnrollmentResponseDto> transferEnrollments(TransferRequestDto request) {
-        AcademicYear toYear = request.getToAcademicYearId() != null
-                ? academicYearRepository.findById(request.getToAcademicYearId()).orElse(null) : null;
+        if (request.getToAcademicYearId() == null) throw new RuntimeException("Choose the academic year to transfer to");
+        AcademicYear toYear = academicYearRepository.findById(request.getToAcademicYearId())
+                .orElseThrow(() -> new RuntimeException("Target academic year not found"));
         Class toClass = classRepository.findById(request.getToClassId())
                 .orElseThrow(() -> new RuntimeException("Target class not found"));
         Shift toShift = request.getToShiftId() != null
@@ -437,12 +444,17 @@ public class EnrollmentServiceImpl implements EnrollmentService {
         StudentGroup toGroup = request.getToGroupId() != null
                 ? studentGroupRepository.findById(request.getToGroupId()).orElse(null) : null;
 
-        return request.getEnrollmentIds().stream().map(enrollmentId -> {
-            Enrollment existing = enrollmentRepository.findById(enrollmentId)
-                    .orElseThrow(() -> new RuntimeException("Enrollment not found: " + enrollmentId));
+        List<Enrollment> sources = request.getEnrollmentIds().stream().distinct()
+                .map(enrollmentId -> enrollmentRepository.findById(enrollmentId)
+                        .orElseThrow(() -> new RuntimeException("Enrollment not found: " + enrollmentId)))
+                .toList();
+        refuseSecondEnrollment(sources, toYear);
 
-            existing.setIsActive(false);
-            enrollmentRepository.save(existing);
+        return sources.stream().map(existing -> {
+            if (isInYear(existing, toYear)) {
+                existing.setIsActive(false);
+                enrollmentRepository.save(existing);
+            }
 
             Enrollment newEnrollment = new Enrollment();
             newEnrollment.setStudentSystemId(existing.getStudentSystemId());
@@ -464,5 +476,23 @@ public class EnrollmentServiceImpl implements EnrollmentService {
                     .orElseThrow(() -> new RuntimeException("Student not found: " + saved.getStudentSystemId()));
             return EnrollmentResponseDto.from(saved, student);
         }).collect(Collectors.toList());
+    }
+
+    private static boolean isInYear(Enrollment e, AcademicYear year) {
+        return e.getAcademicYear() != null && year.getId().equals(e.getAcademicYear().getId());
+    }
+
+    /** Nothing is transferred when a student would end up with two active enrollments in the destination year. */
+    private void refuseSecondEnrollment(List<Enrollment> sources, AcademicYear toYear) {
+        Set<String> seen = new HashSet<>();
+        List<String> taken = sources.stream()
+                .filter(source -> !seen.add(source.getStudentSystemId())
+                        || enrollmentRepository.findByStudentSystemIdAndIsActive(source.getStudentSystemId(), true).stream()
+                        .anyMatch(e -> isInYear(e, toYear) && !e.getId().equals(source.getId())))
+                .map(Enrollment::getStudentSystemId).distinct().toList();
+        if (taken.isEmpty()) return;
+        throw new RuntimeException("Nothing was transferred. Already enrolled in " + toYear.getYearName() + ": "
+                + String.join(", ", taken.subList(0, Math.min(10, taken.size())))
+                + (taken.size() > 10 ? " and " + (taken.size() - 10) + " more" : ""));
     }
 }

@@ -276,9 +276,10 @@ public class FinanceDashboardService {
 
     // ── Helpers ───────────────────────────────────────────────────────────
 
+    /** Students, not rows: a promoted student has an active enrollment in each year. */
     private long countActiveEnrollments() {
         Object r = em.createNativeQuery(
-                "SELECT COUNT(*) FROM enrollment WHERE is_active = TRUE").getSingleResult();
+                "SELECT COUNT(DISTINCT student_system_id) FROM enrollment WHERE is_active = TRUE").getSingleResult();
         return ((Number) r).longValue();
     }
 }

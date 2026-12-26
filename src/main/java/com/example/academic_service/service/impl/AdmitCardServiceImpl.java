@@ -165,8 +165,9 @@ public class AdmitCardServiceImpl {
 
         for (ExamSession session : filteredSessions) {
 
+            // The exam's own year: students keep their enrollments from other years active.
             Specification<Enrollment> spec = EnrollmentSpecification.filter(
-                    null,
+                    routine.getAcademicYear() != null ? routine.getAcademicYear().getId() : null,
                     session.getExamClass() != null ? session.getExamClass().getId() : null,
                     sectionId,
                     null,
